@@ -1,0 +1,483 @@
+{
+  "audited_on": "2026-11-13",
+  "source_file": "attention_detection_dataset_v3.csv",
+  "source_sha256": "b577cb262d35f8b4b31db3bcb4132e82ed09aca0514f430178f3d3959154e685",
+  "dataset": {
+    "name": "Students Attention Detection Dataset",
+    "version": 3,
+    "doi": "10.17632/smzggbnkd2.3",
+    "url": "https://data.mendeley.com/datasets/smzggbnkd2/3",
+    "license": "CC BY 4.0",
+    "citation": "Hossen, Muhammad Kamal; Uddin, Mohammad Shorif (2026), Students Attention Detection Dataset, Mendeley Data, V3",
+    "download_url": "https://data.mendeley.com/public-files/datasets/smzggbnkd2/files/290fc681-61c7-4666-ad92-f2544b10790f/file_downloaded"
+  },
+  "shape": {
+    "rows": 6244,
+    "columns": 38
+  },
+  "columns": [
+    {
+      "name": "face_present",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "no_of_face",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "face_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "face_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "face_w",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "face_h",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "left_eye_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "left_eye_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "right_eye_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "right_eye_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "nose_tip_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "nose_tip_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "mouth_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "mouth_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "face_conf",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "hand_count",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "left_hand_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "left_hand_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "right_hand_x",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "right_hand_y",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "hand_obj_interaction",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "head_pose",
+      "dtype": "str",
+      "missing": 259
+    },
+    {
+      "name": "head_pitch",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "head_yaw",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "head_roll",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "phone_present",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "phone_loc_x",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "phone_loc_y",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "phone_conf",
+      "dtype": "float64",
+      "missing": 0
+    },
+    {
+      "name": "gaze_on_screen",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "gaze_direction",
+      "dtype": "str",
+      "missing": 1179
+    },
+    {
+      "name": "gazePoint_x",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "gazePoint_y",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "pupil_left_x",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "pupil_left_y",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "pupil_right_x",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "pupil_right_y",
+      "dtype": "int64",
+      "missing": 0
+    },
+    {
+      "name": "label",
+      "dtype": "int64",
+      "missing": 0
+    }
+  ],
+  "target": {
+    "column": "label",
+    "observed_values": [
+      0,
+      1
+    ],
+    "mapping": {
+      "0": "Attentive",
+      "1": "Inattentive"
+    },
+    "counts": {
+      "0": 3244,
+      "1": 3000
+    }
+  },
+  "missing_cell_count": 1438,
+  "duplicate_row_count": 1,
+  "numeric_summary": {
+    "face_present": {
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.9943946188340808
+    },
+    "no_of_face": {
+      "min": 0.0,
+      "max": 2.0,
+      "mean": 0.9956758488148623
+    },
+    "face_x": {
+      "min": 0.0,
+      "max": 945.0889587,
+      "mean": 523.9889713784657
+    },
+    "face_y": {
+      "min": -37.37050295,
+      "max": 560.3196859,
+      "mean": 262.39294731392863
+    },
+    "face_w": {
+      "min": 0.0,
+      "max": 499.0350723,
+      "mean": 211.64644752040357
+    },
+    "face_h": {
+      "min": 0.0,
+      "max": 499.0239358,
+      "mean": 211.6463564927402
+    },
+    "left_eye_x": {
+      "min": 0.0,
+      "max": 1169.317398,
+      "mean": 579.8348667372262
+    },
+    "left_eye_y": {
+      "min": 0.0,
+      "max": 714.5866156,
+      "mean": 319.15967383514254
+    },
+    "right_eye_x": {
+      "min": 0.0,
+      "max": 1249.92775,
+      "mean": 668.4709413338404
+    },
+    "right_eye_y": {
+      "min": 0.0,
+      "max": 656.49014,
+      "mean": 319.50254147031706
+    },
+    "nose_tip_x": {
+      "min": 0.0,
+      "max": 1255.827141,
+      "mean": 620.5798199753572
+    },
+    "nose_tip_y": {
+      "min": 0.0,
+      "max": 750.4898071,
+      "mean": 366.4703111100256
+    },
+    "mouth_x": {
+      "min": 0.0,
+      "max": 1218.978195,
+      "mean": 622.2392763881006
+    },
+    "mouth_y": {
+      "min": 0.0,
+      "max": 768.5556221,
+      "mean": 410.37537149884685
+    },
+    "face_conf": {
+      "min": 0.0,
+      "max": 99.23040271,
+      "mean": 93.12965528639334
+    },
+    "hand_count": {
+      "min": 0.0,
+      "max": 3.0,
+      "mean": 0.1852978859705317
+    },
+    "left_hand_x": {
+      "min": 0.0,
+      "max": 0.499575287,
+      "mean": 0.034482611241672005
+    },
+    "left_hand_y": {
+      "min": 0.0,
+      "max": 1.075236559,
+      "mean": 0.0784426414013453
+    },
+    "right_hand_x": {
+      "min": 0.0,
+      "max": 0.849537551,
+      "mean": 0.05239950121444587
+    },
+    "right_hand_y": {
+      "min": 0.0,
+      "max": 1.10281384,
+      "mean": 0.07173727082575272
+    },
+    "hand_obj_interaction": {
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.10377962844330557
+    },
+    "head_pitch": {
+      "min": -0.056530674,
+      "max": 0.073983335,
+      "mean": 0.009766499949871877
+    },
+    "head_yaw": {
+      "min": -0.076724236,
+      "max": 0.061818776,
+      "mean": 0.004448864372998078
+    },
+    "head_roll": {
+      "min": -0.004108389,
+      "max": 0.001914601,
+      "mean": -7.815331806534274e-05
+    },
+    "phone_present": {
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.0795964125560538
+    },
+    "phone_loc_x": {
+      "min": 0.0,
+      "max": 935.0,
+      "mean": 27.905349135169764
+    },
+    "phone_loc_y": {
+      "min": 0.0,
+      "max": 817.0,
+      "mean": 31.10361947469571
+    },
+    "phone_conf": {
+      "min": 0.0,
+      "max": 0.933725476,
+      "mean": 0.06192581618289559
+    },
+    "gaze_on_screen": {
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.6555092889173607
+    },
+    "gazePoint_x": {
+      "min": 0.0,
+      "max": 1696.0,
+      "mean": 503.95531710442026
+    },
+    "gazePoint_y": {
+      "min": 0.0,
+      "max": 884.0,
+      "mean": 233.73670723894938
+    },
+    "pupil_left_x": {
+      "min": 0.0,
+      "max": 1155.0,
+      "mean": 480.00944907110824
+    },
+    "pupil_left_y": {
+      "min": 0.0,
+      "max": 598.0,
+      "mean": 259.9926329276105
+    },
+    "pupil_right_x": {
+      "min": 0.0,
+      "max": 1221.0,
+      "mean": 552.4258488148623
+    },
+    "pupil_right_y": {
+      "min": 0.0,
+      "max": 578.0,
+      "mean": 258.3995836002562
+    },
+    "label": {
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.48046124279308133
+    }
+  },
+  "categorical_values": {
+    "head_pose": [
+      "down",
+      "forward",
+      "left",
+      "right"
+    ],
+    "gaze_direction": [
+      "bottom_left",
+      "bottom_right",
+      "center",
+      "top_left",
+      "top_right"
+    ]
+  },
+  "feature_contract": {
+    "features": [
+      "face_present",
+      "no_of_face",
+      "left_eye_x_rel",
+      "left_eye_y_rel",
+      "right_eye_x_rel",
+      "right_eye_y_rel",
+      "nose_tip_x_rel",
+      "nose_tip_y_rel",
+      "mouth_x_rel",
+      "mouth_y_rel",
+      "eye_distance_rel",
+      "nose_mouth_distance_rel",
+      "face_aspect_ratio",
+      "head_pitch",
+      "head_yaw",
+      "head_roll"
+    ],
+    "derived_from": "face presence/count, normalized facial geometry, and dataset-provided head-pose angles",
+    "pose_features": [
+      "head_pitch",
+      "head_yaw",
+      "head_roll"
+    ],
+    "pose_units": "degrees",
+    "excluded_modules": [
+      "hands",
+      "mobile phone",
+      "gaze",
+      "pupil",
+      "face width/height/area relative features"
+    ],
+    "training_adapter_rows": 6244,
+    "training_adapter_columns": [
+      "face_present",
+      "no_of_face",
+      "left_eye_x_rel",
+      "left_eye_y_rel",
+      "right_eye_x_rel",
+      "right_eye_y_rel",
+      "nose_tip_x_rel",
+      "nose_tip_y_rel",
+      "mouth_x_rel",
+      "mouth_y_rel",
+      "eye_distance_rel",
+      "nose_mouth_distance_rel",
+      "face_aspect_ratio",
+      "head_pitch",
+      "head_yaw",
+      "head_roll"
+    ]
+  },
+  "raw_video_availability": "The public record lists processed CSV files; raw source videos are not listed.",
+  "notes": [
+    "Target mapping is verified from the official dataset description and observed values.",
+    "The exact duplicate row is retained in the audit and must be considered during training evaluation.",
+    "No participant/session metadata is present in the listed columns, so grouped evaluation cannot be claimed from this file alone."
+  ]
+}

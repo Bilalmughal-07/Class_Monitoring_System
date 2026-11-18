@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "target_column": "label",
+  "target_mapping": {
+    "0": "Attentive",
+    "1": "Inattentive"
+  },
+  "coordinate_convention": "x increases from the left edge of the unmirrored decoded frame; y increases downward",
+  "features": [
+    {"name": "face_present", "source": "Mendeley face_present / runtime face detection", "unit": "binary"},
+    {"name": "no_of_face", "source": "Mendeley no_of_face / runtime detected-face count", "unit": "count"},
+    {"name": "left_eye_x_rel", "source": "(left_eye_x - face_x) / face_w", "unit": "face-relative"},
+    {"name": "left_eye_y_rel", "source": "(left_eye_y - face_y) / face_h", "unit": "face-relative"},
+    {"name": "right_eye_x_rel", "source": "(right_eye_x - face_x) / face_w", "unit": "face-relative"},
+    {"name": "right_eye_y_rel", "source": "(right_eye_y - face_y) / face_h", "unit": "face-relative"},
+    {"name": "nose_tip_x_rel", "source": "(nose_tip_x - face_x) / face_w", "unit": "face-relative"},
+    {"name": "nose_tip_y_rel", "source": "(nose_tip_y - face_y) / face_h", "unit": "face-relative"},
+    {"name": "mouth_x_rel", "source": "(mouth_x - face_x) / face_w", "unit": "face-relative"},
+    {"name": "mouth_y_rel", "source": "(mouth_y - face_y) / face_h", "unit": "face-relative"},
+    {"name": "eye_distance_rel", "source": "Euclidean distance between normalized eyes", "unit": "face-relative"},
+    {"name": "nose_mouth_distance_rel", "source": "Euclidean distance between normalized nose and mouth", "unit": "face-relative"},
+    {"name": "face_aspect_ratio", "source": "face_w / face_h", "unit": "ratio"},
+    {"name": "head_pitch", "source": "Mendeley head_pitch / runtime OpenCV solvePnP pitch", "unit": "degrees"},
+    {"name": "head_yaw", "source": "Mendeley head_yaw / runtime OpenCV solvePnP yaw", "unit": "degrees"},
+    {"name": "head_roll", "source": "Mendeley head_roll / runtime OpenCV solvePnP roll", "unit": "degrees"}
+  ],
+  "pose_convention": "OpenCV solvePnP rotation-matrix decomposition in pitch, yaw, roll order; image x right and y downward",
+  "excluded_feature_families": ["hands", "mobile phone", "gaze", "pupil", "face width/height/area relative features"],
+  "missing_value_policy": "Preserve invalid geometry as NaN and let the saved pipeline impute median values with missing indicators",
+  "runtime_identity_policy": "temporary per-frame face index only; no recognition or cross-frame identity tracking"
+}

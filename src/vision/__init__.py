@@ -1,0 +1,1 @@
+"""Computer-vision extraction components."""

@@ -1,0 +1,14 @@
+# Validated runtime in this workspace: Python 3.14 on Windows
+numpy==2.4.6
+pandas==3.0.5
+opencv-python-headless==5.0.0.93
+mediapipe==1.2.3
+scikit-learn==1.9.0
+joblib==1.5.3
+PyYAML==6.0.3
+streamlit==1.63.0
+plotly==6.5.0
+pytest==8.3.5
+ruff==0.14.6
+streamlit-webrtc==0.79.1
+cryptography==49.0.0

@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+.streamlit/certs/
+
+# Private input data and generated artifacts
+data/raw/*
+data/external/*
+data/processed/*
+models/*.joblib
+models/*.pkl
+models/*.task
+models/*.task
+reports/metrics/*
+reports/figures/*
+reports/runs/*
+reports/runs/*
+*.mp4
+*.avi
+*.mov
+*.mkv
+
+# Keep directory placeholders
+!data/raw/.gitkeep
+!data/external/.gitkeep
+!data/processed/.gitkeep
+!models/.gitkeep
+!reports/metrics/.gitkeep
+!reports/figures/.gitkeep
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Local render/cache workspace
+tmp/
