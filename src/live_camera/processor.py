@@ -12,6 +12,7 @@ from typing import Any
 import av
 import cv2
 import joblib
+import numpy as np
 import pandas as pd
 
 try:
@@ -353,6 +354,8 @@ class LiveCameraProcessor(VideoProcessorBase):
         self.last_inference_started = 0.0
         self.last_inference_completed = 0.0
         self.last_annotations: list[dict[str, Any]] = []
+        self._face_prob_history: dict[str, list[float]] = {}
+        self._track_calibrations: dict[str, list[dict[str, float]]] = {}
         self._close_lock = RLock()
         self._annotations_lock = RLock()
         self._pending_lock = RLock()
@@ -402,9 +405,8 @@ class LiveCameraProcessor(VideoProcessorBase):
                         self.last_annotations = []
                     self.stats.record_error(f"{type(exc).__name__}: {exc}")
 
-    @staticmethod
-    def _feature_frame(observations: list[dict[str, Any]]) -> pd.DataFrame:
-        """Build a strict 16-column frame before calling the saved model."""
+    def _feature_frame(self, observations: list[dict[str, Any]]) -> pd.DataFrame:
+        """Build a strict 16-column frame, applying track-level neutral calibration."""
 
         rows: list[list[float]] = []
         for observation in observations:
@@ -417,7 +419,35 @@ class LiveCameraProcessor(VideoProcessorBase):
                     "Runtime feature schema is missing required columns: "
                     f"{missing}. Expected exactly {FEATURE_NAMES}"
                 )
-            rows.append([features[name] for name in FEATURE_NAMES])
+
+            track_id = str(
+                observation.get("temporary_face_id")
+                or observation.get("temporary_face_index", 0)
+            )
+            calib = self._track_calibrations.setdefault(track_id, [])
+            if len(calib) < 20 and float(observation.get("quality_score", 0.0)) >= 0.60:
+                calib.append(
+                    {
+                        "eye_dist": float(features["eye_distance_rel"]),
+                        "pitch": float(features.get("head_pitch", 0.0) or 0.0),
+                        "yaw": float(features.get("head_yaw", 0.0) or 0.0),
+                    }
+                )
+
+            row = [features[name] for name in FEATURE_NAMES]
+            if len(calib) >= 5:
+                base_eye = float(np.median([c["eye_dist"] for c in calib]))
+                base_yaw = float(np.median([c["yaw"] for c in calib]))
+                base_pitch = float(np.median([c["pitch"] for c in calib]))
+                if base_eye > 0.15:
+                    scale = 0.425 / base_eye
+                    eye_idx = FEATURE_NAMES.index("eye_distance_rel")
+                    pitch_idx = FEATURE_NAMES.index("head_pitch")
+                    yaw_idx = FEATURE_NAMES.index("head_yaw")
+                    row[eye_idx] = row[eye_idx] * scale
+                    row[pitch_idx] = row[pitch_idx] - base_pitch
+                    row[yaw_idx] = row[yaw_idx] - base_yaw
+            rows.append(row)
         return pd.DataFrame(rows, columns=FEATURE_NAMES)
 
     def _run_inference(self, image: Any, timestamp_ms: int, started_at: float) -> None:
@@ -464,11 +494,25 @@ class LiveCameraProcessor(VideoProcessorBase):
                 inattentive_probability = float(probabilities[inattentive_index])
                 if abs(attentive_probability + inattentive_probability - 1.0) > 0.05:
                     raise ValueError("Live model probabilities are not binary")
+                track_id = str(
+                    observation.get("temporary_face_id")
+                    or observation.get("temporary_face_index", 0)
+                )
+                history = self._face_prob_history.setdefault(track_id, [])
+                history.append(attentive_probability)
+                if len(history) > 5:
+                    history.pop(0)
+                smoothed_probability = sum(history) / len(history)
+                pose = observation.get("head_pose") or {}
                 prediction, confidence, uncertain_reason = classify_probability_with_reason(
-                    attentive_probability,
+                    smoothed_probability,
                     quality_score=float(observation["quality_score"]),
                     confidence_threshold=self.settings.runtime.confidence_threshold,
                     min_quality_score=self.settings.runtime.min_quality_score,
+                    ear=observation.get("ear"),
+                    head_yaw=pose.get("yaw"),
+                    head_pitch=pose.get("pitch"),
+                    iris_gaze=observation.get("iris_gaze"),
                 )
             else:
                 prediction = "Uncertain"

@@ -112,9 +112,9 @@ def adapt_mendeley_features(frame: pd.DataFrame) -> pd.DataFrame:
     result["face_aspect_ratio"] = (
         numeric["face_w"] / numeric["face_h"].replace(0, np.nan)
     ).where(numeric["face_present"].eq(1))
-    result["head_pitch"] = numeric["head_pitch"]
-    result["head_yaw"] = numeric["head_yaw"]
-    result["head_roll"] = numeric["head_roll"]
+    result["head_pitch"] = np.degrees(numeric["head_pitch"])
+    result["head_yaw"] = np.degrees(numeric["head_yaw"])
+    result["head_roll"] = np.degrees(numeric["head_roll"])
     adapted = result.loc[:, FEATURE_NAMES]
     assert_feature_contract(adapted)
     return adapted

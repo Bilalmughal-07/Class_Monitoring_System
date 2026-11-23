@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import sys
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {
@@ -42,7 +42,11 @@ def download(name: str, *, force: bool) -> Path:
         raise ValueError(f"Existing {path} has unexpected SHA-256: {actual}")
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    with urlopen(asset["url"]) as response, path.open("wb") as output:
+    request = Request(
+        asset["url"],
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+    )
+    with urlopen(request) as response, path.open("wb") as output:
         while chunk := response.read(1024 * 1024):
             output.write(chunk)
     actual = sha256(path)

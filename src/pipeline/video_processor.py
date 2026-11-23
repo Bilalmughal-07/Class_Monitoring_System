@@ -553,12 +553,17 @@ def process_video(
                             classes = list(model.classes_)
                             attentive_probability = float(probabilities[classes.index(0)])
                             inattentive_probability = float(probabilities[classes.index(1)])
+                            pose = observation.get("head_pose") or {}
                             prediction, confidence, uncertain_reason = (
                                 classify_probability_with_reason(
                                     attentive_probability,
                                     quality_score=observation["quality_score"],
                                     confidence_threshold=settings.runtime.confidence_threshold,
                                     min_quality_score=settings.runtime.min_quality_score,
+                                    ear=observation.get("ear"),
+                                    head_yaw=pose.get("yaw"),
+                                    head_pitch=pose.get("pitch"),
+                                    iris_gaze=observation.get("iris_gaze"),
                                 )
                             )
                         elif not uncertain_reason:

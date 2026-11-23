@@ -27,9 +27,9 @@ def sample_mendeley_frame():
                 "nose_tip_y": 80,
                 "mouth_x": 60,
                 "mouth_y": 105,
-                "head_pitch": 2.5,
-                "head_yaw": -4.0,
-                "head_roll": 1.25,
+                "head_pitch": 0.04363323129985824,
+                "head_yaw": -0.06981317007977318,
+                "head_roll": 0.02181661564992912,
             }
         ]
     )
@@ -41,9 +41,9 @@ def test_mendeley_adapter_has_exact_contract_order():
     assert adapted.loc[0, "left_eye_x_rel"] == 0.3
     assert adapted.loc[0, "right_eye_x_rel"] == 0.7
     assert len(adapted.columns) == 16
-    assert adapted.loc[0, "head_pitch"] == 2.5
-    assert adapted.loc[0, "head_yaw"] == -4.0
-    assert adapted.loc[0, "head_roll"] == 1.25
+    assert adapted.loc[0, "head_pitch"] == pytest.approx(2.5, abs=0.01)
+    assert adapted.loc[0, "head_yaw"] == pytest.approx(-4.0, abs=0.01)
+    assert adapted.loc[0, "head_roll"] == pytest.approx(1.25, abs=0.01)
 
 
 def test_mendeley_missing_pose_values_are_nan_not_zero():
@@ -56,9 +56,9 @@ def test_mendeley_missing_pose_values_are_nan_not_zero():
 def test_mendeley_pose_values_are_coerced_to_numeric():
     frame = sample_mendeley_frame()
     frame["head_pitch"] = frame["head_pitch"].astype(object)
-    frame.loc[0, "head_pitch"] = "7.5"
+    frame.loc[0, "head_pitch"] = "0.043633"
     adapted = adapt_mendeley_features(frame)
-    assert adapted.loc[0, "head_pitch"] == 7.5
+    assert adapted.loc[0, "head_pitch"] == pytest.approx(2.5, abs=0.01)
 
 
 def test_contract_rejects_missing_source_column():

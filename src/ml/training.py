@@ -120,6 +120,9 @@ def train_and_save(
         "random_forest": _pipeline(
             RandomForestClassifier(
                 n_estimators=300,
+                max_depth=16,
+                min_samples_leaf=2,
+                min_samples_split=4,
                 class_weight="balanced",
                 random_state=random_state,
                 n_jobs=-1,
