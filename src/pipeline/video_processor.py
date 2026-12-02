@@ -13,6 +13,7 @@ import joblib
 import pandas as pd
 
 from src.analytics.aggregator import aggregate_predictions
+from src.analytics.tracking import FaceTracker
 from src.config import Settings
 from src.data.feature_contract import FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
@@ -501,9 +502,8 @@ def process_video(
     sampled_frames = 0
     detected_faces = 0
     last_annotations: list[dict] = []
-    active_tracks: dict[int, dict[str, Any]] = {}
-    next_track_id = 1
     track_timeout_ms = max(1500, int(3000 / settings.runtime.frame_sampling_fps))
+    tracker = FaceTracker(track_timeout_ms=track_timeout_ms)
 
     try:
         with FaceLandmarkerRunner(landmarker_path) as landmarker:
@@ -520,13 +520,7 @@ def process_video(
                         timestamp_ms=timestamp_ms,
                         landmarker=landmarker,
                     )
-                    next_track_id, active_tracks = _assign_temporary_face_ids(
-                        observations,
-                        active_tracks,
-                        timestamp_ms=timestamp_ms,
-                        next_track_id=next_track_id,
-                        track_timeout_ms=track_timeout_ms,
-                    )
+                    tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
                     last_annotations = []
                     detected_faces += len(observations)
                     usable_faces = sum(
@@ -547,12 +541,21 @@ def process_video(
                         confidence = None
                         uncertain_reason = observation["quality_reason"]
                         features = observation["features"]
+                        track = tracker.update_track_behavior(
+                            observation, timestamp_ms=timestamp_ms
+                        )
                         if features is not None:
-                            model_frame = pd.DataFrame([features], columns=FEATURE_NAMES)
+                            calibrated_features = tracker.get_calibrated_features(
+                                features, track.track_id
+                            )
+                            model_frame = pd.DataFrame([calibrated_features], columns=FEATURE_NAMES)
                             probabilities = model.predict_proba(model_frame)[0]
                             classes = list(model.classes_)
-                            attentive_probability = float(probabilities[classes.index(0)])
-                            inattentive_probability = float(probabilities[classes.index(1)])
+                            raw_attentive = float(probabilities[classes.index(0)])
+                            attentive_probability = tracker.smooth_probability(
+                                track.track_id, raw_attentive
+                            )
+                            inattentive_probability = float(1.0 - attentive_probability)
                             pose = observation.get("head_pose") or {}
                             prediction, confidence, uncertain_reason = (
                                 classify_probability_with_reason(
@@ -564,8 +567,16 @@ def process_video(
                                     head_yaw=pose.get("yaw"),
                                     head_pitch=pose.get("pitch"),
                                     iris_gaze=observation.get("iris_gaze"),
+                                    iris_gaze_v=observation.get("iris_gaze_v"),
+                                    eye_closed_duration_ms=track.closed_duration_ms,
+                                    is_blinking=track.is_blinking,
+                                    is_drowsy=track.is_drowsy,
+                                    previous_prediction=track.last_prediction,
+                                    baseline_yaw=track.baseline_yaw,
+                                    baseline_pitch=track.baseline_pitch,
                                 )
                             )
+                            tracker.record_prediction(track.track_id, prediction, confidence)
                         elif not uncertain_reason:
                             uncertain_reason = "Face not detected reliably"
                         face_id = observation["temporary_face_id"]

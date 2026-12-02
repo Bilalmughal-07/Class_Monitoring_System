@@ -34,8 +34,21 @@ def compute_ear(landmarks: Sequence[Any]) -> float | None:
 
 def compute_iris_gaze(landmarks: Sequence[Any]) -> float | None:
     """Compute horizontal iris center ratio relative to eye corners (0.5 is centered)."""
+    h_gaze, _ = compute_iris_gaze_2d(landmarks)
+    return h_gaze
+
+
+def compute_iris_gaze_2d(landmarks: Sequence[Any]) -> tuple[float | None, float | None]:
+    """Compute 2D iris gaze ratios (horizontal and vertical relative to eye bounds).
+
+    Returns:
+        tuple (gaze_h, gaze_v):
+        - gaze_h: 0.5 is centered horizontally, <0.38 is looking left, >0.62 is looking right.
+        - gaze_v: ~0.45-0.55 is centered vertically, >0.65 is looking down (phone/desk),
+                  <0.35 is looking up (ceiling).
+    """
     if len(landmarks) < 478:
-        return None
+        return None, None
     try:
         def pt(idx: int) -> tuple[float, float]:
             p = landmarks[idx]
@@ -47,11 +60,30 @@ def compute_iris_gaze(landmarks: Sequence[Any]) -> float | None:
             p1, p2 = pt(i1), pt(i2)
             return hypot(p1[0] - p2[0], p1[1] - p2[1])
 
-        left_gaze = dist(468, 133) / (dist(33, 133) + 1e-6)
-        right_gaze = dist(473, 362) / (dist(263, 362) + 1e-6)
-        return float((left_gaze + right_gaze) / 2.0)
+        # Horizontal: distance from iris to inner eye corner / total eye width
+        left_gaze_h = dist(468, 133) / (dist(33, 133) + 1e-6)
+        right_gaze_h = dist(473, 362) / (dist(263, 362) + 1e-6)
+        gaze_h = float((left_gaze_h + right_gaze_h) / 2.0)
+
+        # Vertical: (iris_y - upper_eyelid_y) / (lower_eyelid_y - upper_eyelid_y)
+        # Left eye: upper 159, lower 145, iris 468
+        p159, p145, p468 = pt(159), pt(145), pt(468)
+        left_eye_open_h = p145[1] - p159[1]
+        left_gaze_v = (p468[1] - p159[1]) / (left_eye_open_h + 1e-6) if left_eye_open_h > 0 else 0.5
+
+        # Right eye: upper 386, lower 374, iris 473
+        p386, p374, p473 = pt(386), pt(374), pt(473)
+        right_eye_open_h = p374[1] - p386[1]
+        right_gaze_v = (
+            (p473[1] - p386[1]) / (right_eye_open_h + 1e-6)
+            if right_eye_open_h > 0
+            else 0.5
+        )
+
+        gaze_v = float((left_gaze_v + right_gaze_v) / 2.0)
+        return gaze_h, gaze_v
     except Exception:
-        return None
+        return None, None
 
 
 def extract_frame_features(
@@ -67,7 +99,7 @@ def extract_frame_features(
     face_count = len(faces)
     frame_height, frame_width = getattr(frame_bgr, "shape", (0, 0))[:2]
     for temporary_face_index, landmarks in enumerate(faces):
-        quality = assess_face_quality(landmarks)
+        quality = assess_face_quality(landmarks, frame_bgr=frame_bgr)
         head_pose = (
             estimate_head_pose(
                 landmarks,
@@ -83,7 +115,7 @@ def extract_frame_features(
             "head_pose_method": head_pose.method if head_pose is not None else "solvePnP",
         }
         ear = compute_ear(landmarks)
-        iris_gaze = compute_iris_gaze(landmarks)
+        iris_gaze, iris_gaze_v = compute_iris_gaze_2d(landmarks)
         if not quality.accepted:
             records.append(
                 {
@@ -97,6 +129,7 @@ def extract_frame_features(
                     "diagnostics": diagnostics,
                     "ear": ear,
                     "iris_gaze": iris_gaze,
+                    "iris_gaze_v": iris_gaze_v,
                     "features": None,
                 }
             )
@@ -120,6 +153,7 @@ def extract_frame_features(
                 "diagnostics": diagnostics,
                 "ear": ear,
                 "iris_gaze": iris_gaze,
+                "iris_gaze_v": iris_gaze_v,
                 "features": features,
             }
         )

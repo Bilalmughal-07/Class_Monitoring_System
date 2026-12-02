@@ -13,6 +13,7 @@
 | P6-001 | 6 | Build offline video inference | Complete on supplied real MP4 | `reports/runs/sample_video/` contains full-duration annotated MP4, preview PNG, face-level CSV, window summary CSV, per-face CSV, summary JSON, and manifest; default run processed 105 frames and detected 11 face observations | Preserve artifact and repeat on labelled final-test clip |
 | P7-001 | 7 | Connect Streamlit to real inference | Verified in code and AppTest; real UI path previously verified on supplied MP4 | Upload metadata/progress, Results summary, timeline charts, per-face table, privacy warning, and downloads for all required artifacts | Re-run browser flow after hot reload if manual UI evidence is needed |
 | P7-002 | 7 | Add separate live webcam analyzer | Implemented `src/live_camera/processor.py`, `pages/2_Live_Camera.py`, shared 16-feature model/contract, anonymous temporary tracking, live confidence/uncertainty summary | Run a real webcam smoke test when a camera-enabled browser session is available |
+| P7-003 | 7 | Multi-modal attention logic & pipeline parity | Complete | `src/analytics/tracking.py`, updated `predict.py` with temporal blink state machine and continuous transitions, 2D iris gaze in `feature_extractor.py`, Laplacian sharpness check in `quality.py`, unified `video_processor.py` and `live_camera/processor.py`; 43 pytest unit tests pass | Deploy to cloud & record validation clip |
 | P8-001 | 8 | Final QA and MVP gate | Blocked on labelled validation/test evidence | Automated suite passes and supplied-video inference is evidenced; no accuracy/generalization claim | Add consent/context and annotations, then run final QA |
 
 ## Verification log
@@ -79,3 +80,10 @@ reported separately from classroom-video validation and must not be conflated.
   in the 16-feature rows. The annotated output and summary artifacts were regenerated under
   `reports/runs/sample_video/`; predictions were 2 Inattentive and 9 Uncertain. This is output
   behavior, not accuracy evidence, because the clip is unlabelled.
+- Behavioral & Attention Logic Upgrade (Phase 1B) →
+  1. `src/vision/feature_extractor.py`: Added 2D iris gaze tracking (`compute_iris_gaze_2d`) computing vertical iris-to-eyelid displacement ratio alongside horizontal ratio.
+  2. `src/vision/quality.py`: Added Laplacian variance blur detection (`face_motion_blurred`) for non-uniform image crops with `min_sharpness=20.0`.
+  3. `src/analytics/tracking.py`: Implemented unified `FaceTracker` handling IoU matching, temporal blink state machine ($t_{\text{closed}} < 450$ms vs sustained $\ge 1200$ms), running 20-sample median auto-calibration ($\Delta\text{pitch}, \Delta\text{yaw}$), eye distance scaling, and probability smoothing.
+  4. `src/ml/predict.py`: Refined `classify_probability_with_reason` to support neutral baseline subtraction, transient blink retention, sustained drowsiness override, 2D vertical gaze overrides, and continuous linear transitions across yaw/pitch deadbands.
+  5. Pipeline parity: Both `video_processor.py` and `live_camera/processor.py` now share `FaceTracker` and identical multi-modal decision logic.
+  6. Verification: 43 passing unit tests (`pytest`), zero linting errors (`ruff check .`), zero compilation issues (`compileall`), and end-to-end integration smoke runs on both offline video and live camera processor.

@@ -10,6 +10,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.pipeline.video_processor import process_video, read_video_metadata
 
@@ -19,6 +20,7 @@ LANDMARKER_PATH = ROOT / "models" / "face_landmarker.task"
 METRICS_PATH = ROOT / "reports" / "metrics" / "internal_metrics.json"
 
 st.set_page_config(page_title="Classroom Attentiveness MVP", page_icon="🎓", layout="wide")
+ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
 settings = load_settings(ROOT / "config" / "settings.yaml")
 
 

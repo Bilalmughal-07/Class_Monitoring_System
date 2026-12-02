@@ -14,6 +14,7 @@ except ModuleNotFoundError:
     WebRtcMode = None
     webrtc_streamer = None
 
+from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.live_camera.processor import LiveCameraProcessor, LiveRecordingState, LiveStats
 
@@ -22,7 +23,16 @@ MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
 LANDMARKER_PATH = ROOT / "models" / "face_landmarker.task"
 settings = load_settings(ROOT / "config" / "settings.yaml")
 
+# Public STUN servers for robust cloud and cross-network WebRTC streaming
+RTC_CONFIGURATION = {
+    "iceServers": [
+        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]},
+        {"urls": ["stun:stun2.l.google.com:19302", "stun:stun3.l.google.com:19302"]},
+    ]
+}
+
 st.set_page_config(page_title="Live Attentiveness Analyzer", page_icon="🎥", layout="wide")
+ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
 st.title("Live Classroom Attentiveness Analyzer")
 st.caption("Anonymous real-time visual-behavior analysis")
 st.warning(
@@ -107,6 +117,7 @@ def create_processor() -> LiveCameraProcessor:
 webrtc_streamer(
     key="live-attentiveness-camera",
     mode=WebRtcMode.SENDRECV,
+    rtc_configuration=RTC_CONFIGURATION,
     media_stream_constraints={"video": True, "audio": False},
     video_processor_factory=create_processor,
     async_processing=False,

@@ -107,6 +107,22 @@ Any agent working to complete this project must address these six identified lim
 - **Nature of Defect:** `.gitignore` excludes `*.joblib`, `*.task`, and `data/external/*.csv`. If another group member clones the repository, the app crashes upon launch.
 - **Resolution Required:** Ensure `scripts/download_assets.py` and `scripts/train_model.py` can be executed automatically or documented as a mandatory single-command bootstrap step.
 
+### Limitation 7: Mendeley Training vs. 3D Pose Domain Shift
+- **Nature of Defect:** In the Mendeley V3 dataset, `head_pitch` and `head_yaw` are small displacement ratios ($[-0.076, +0.074]$). When multiplied by $180 / \pi$ in `feature_contract.py`, the training angles span only $[-4.3^\circ, +4.2^\circ]$. However, runtime `solvePnP` produces true physical Euler angles ($[-90^\circ, +90^\circ]$). Real-world head turns (e.g., $15^\circ$–$30^\circ$) fall into unseen tails of the Random Forest trees, producing inverted or anomalous predictions (e.g., $yaw = -30^\circ$ yielding $74.7\%$ attentive probability). Additionally, `eye_distance_rel` has $12.6\%$ feature importance and collapses to $0.50$ (uncertain) when MediaPipe's landmark boundary varies.
+- **Resolution Required:** Introduce dynamic track-level feature normalization and hybrid behavioral weighting so predictions are grounded in physical rotational reality.
+
+### Limitation 8: Instantaneous Blink Penalty in Eye Aspect Ratio (EAR)
+- **Nature of Defect:** In `classify_probability_with_reason()`, `EAR < 0.15` triggers an immediate override to `Inattentive ("Eyes closed or looking down")`. Because this is evaluated per frame without temporal duration tracking, natural human blinks ($100$–$400$ ms) are falsely penalized as inattentiveness.
+- **Resolution Required:** Replace single-frame thresholding with a temporal state machine ($t_{\text{closed}} < 0.45$s = normal blink; $t_{\text{closed}} \ge 1.5$s = eyes closed/drowsiness).
+
+### Limitation 9: Architectural Disparity Between Live Camera and Video Processor
+- **Nature of Defect:** `LiveCameraProcessor` implements an ad-hoc 5-frame median baseline calibration for pitch/yaw and scales eye distance, whereas `video_processor.py` (offline video) has zero calibration and evaluates raw single frames at 2.0 FPS. This causes the same student to receive drastically different predictions on recorded video vs. live webcam.
+- **Resolution Required:** Extract calibration, smoothing, and tracking into a shared module (`src/analytics/tracking.py`) consumed identically by both live and offline pipelines.
+
+### Limitation 10: Face Quality Proxy Based Solely on Bounding Box Area
+- **Nature of Defect:** `assess_face_quality()` computes quality strictly as a function of bounding box area ($\min(1.0, \sqrt{\text{area} / 0.08})$). It ignores motion blur, defocus, extreme backlighting, and MediaPipe landmark confidence scores.
+- **Resolution Required:** Incorporate OpenCV Laplacian variance ($\text{Var}(\nabla^2 I) < 30.0$) for blur rejection and luminance distribution checks.
+
 ---
 
 ## 5. Technical Architecture & System Specifications
@@ -209,6 +225,36 @@ else:
   2. **Reliable Predictions Only:** $\frac{\text{Attentive Count}}{\text{Attentive Count} + \text{Inattentive Count}}$
 - **Prediction Coverage:** $\frac{\text{Reliable Predictions}}{\text{Total Detections}}$
 
+### 5.4 Multi-Modal Attention Logic & Behavioral Fusion Specifications
+To resolve the single-frame heuristics and domain-shift limitations, the attention decision engine must adhere to this multi-modal specification:
+
+#### 1. Temporal Blink Filtering (EAR State Machine)
+Instead of checking raw per-frame `EAR < 0.15`, tracks maintain an eye-closure duration counter $t_{\text{closed}}$:
+- **$t_{\text{closed}} < 0.45\,\text{s}$ (Transient Blink):** Natural human blink. Maintain previous frame's attentive state; do not trigger an inattentive override.
+- **$0.45\,\text{s} \le t_{\text{closed}} < 1.5\,\text{s}$ (Prolonged Blink / Downward Glance):** Transition to `Uncertain` or apply mild confidence penalty.
+- **$t_{\text{closed}} \ge 1.5\,\text{s}$ (Sustained Eye Closure / Drowsiness):** Override to `Inattentive` with high confidence ($0.90$–$0.95$).
+
+#### 2. Adaptive Neutral Pose Auto-Calibration
+Store a running 20-sample median baseline per active track:
+$$\Delta\text{yaw} = \text{yaw}_t - \text{median}(\text{yaw}_{\text{baseline}})$$
+$$\Delta\text{pitch} = \text{pitch}_t - \text{median}(\text{pitch}_{\text{baseline}})$$
+This neutralizes physical variations in laptop display tilt, camera mounting height, and anatomical resting posture.
+
+#### 3. 2D Eye Gaze Tracking (Horizontal & Vertical)
+Extend iris gaze tracking to 2D relative to eye corner and eyelid landmarks:
+- **Horizontal Ratio:** $G_x = \text{dist}(\text{iris}, \text{inner\_corner}) / \text{dist}(\text{outer\_corner}, \text{inner\_corner})$
+- **Vertical Ratio:** $G_y = \text{dist}(\text{iris}, \text{upper\_eyelid}) / \text{dist}(\text{upper\_eyelid}, \text{lower\_eyelid})$
+- Flags off-screen glancing (e.g., side conversations or phone usage on lap) without requiring extreme head movement.
+
+#### 4. Unified Continuous Attention Index ($S_{\text{att}}$)
+Replace discrete waterfall if-else conditions with a weighted continuous behavioral fusion score:
+$$S_{\text{att}} = w_{\text{pose}} \cdot f(\Delta\text{yaw}, \Delta\text{pitch}) + w_{\text{gaze}} \cdot g(G_x, G_y) + w_{\text{eyes}} \cdot h(\text{EAR}) + w_{\text{ML}} \cdot P_{\text{ML}}$$
+where weights are $w_{\text{pose}} = 0.35$, $w_{\text{gaze}} = 0.30$, $w_{\text{eyes}} = 0.20$, and $w_{\text{ML}} = 0.15$.
+Decision mapping:
+- $S_{\text{att}} \ge 0.60 \rightarrow$ **Attentive**
+- $S_{\text{att}} \le 0.40 \rightarrow$ **Inattentive**
+- $0.40 < S_{\text{att}} < 0.60 \rightarrow$ **Uncertain**
+
 ---
 
 ## 6. Master Implementation Roadmap (Phases to 100% Final Product)
@@ -218,6 +264,8 @@ Any coding agent should execute tasks in this sequence:
 ```
 [Phase 1: Local Classroom Ground Truth]
   └── Record 30-60s clip -> Annotate per labeling_guidelines.md -> Run calibrate_thresholds.py
+[Phase 1B: Attention Logic, Behavioral Gates & Pipeline Parity Upgrade]
+  └── Implement EAR blink state machine -> Adaptive neutral pose -> 2D gaze -> Unify live/video pipelines
 [Phase 2: Visual Evaluation Artifacts]
   └── Generate confusion matrix, ROC/PR curves, feature importance plots -> Save in reports/figures/
 [Phase 3: Streamlit Community Cloud Deployment]
@@ -242,6 +290,20 @@ Any coding agent should execute tasks in this sequence:
    python scripts/calibrate_thresholds.py reports/runs/online_validation/predictions.csv --output config/calibration.json
    ```
 5. **Cross-Domain Stress Test (Optional):** Run the same analysis on the physical classroom sample clip (`data/raw/WIN_20250927_16_12_59_Pro.mp4`) to document the uncertainty gate's defensive rejection rate in out-of-domain settings.
+
+### Phase 1B: Attention Logic, Behavioral Gates & Pipeline Parity Upgrade
+1. **Temporal Blink Filtering in `src/ml/predict.py`:**
+   - Add stateful blink duration tracking so $t_{\text{closed}} < 0.45$s does not trigger an instantaneous inattentive classification.
+   - Restrict the `EAR < 0.15` inattentive override to sustained closures ($t \ge 1.5$s).
+2. **Adaptive Neutral Calibration:**
+   - Implement running median baseline tracking ($\Delta\text{pitch}$, $\Delta\text{yaw}$) in a shared tracking module (`src/analytics/tracking.py`).
+   - Subtract baseline offsets before applying behavioral rules and ML prediction.
+3. **2D Iris Gaze Implementation:**
+   - Update `compute_iris_gaze()` in `src/vision/feature_extractor.py` to calculate vertical iris ratio relative to eyelids in addition to horizontal ratio.
+4. **Pipeline Parity:**
+   - Unify `src/pipeline/video_processor.py` and `src/live_camera/processor.py` to share identical calibration, smoothing, and behavioral gate invocation logic.
+5. **Quality Gate Upgrade:**
+   - Add Laplacian variance sharpness check ($\text{Var}(\nabla^2 I) < 30.0$) in `src/vision/quality.py` to reject motion-blurred frames.
 
 ### Phase 2: Evaluation Visualizations Suite
 Create `scripts/generate_evaluation_figures.py` using `matplotlib` and `seaborn`:

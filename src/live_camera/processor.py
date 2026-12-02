@@ -12,7 +12,6 @@ from typing import Any
 import av
 import cv2
 import joblib
-import numpy as np
 import pandas as pd
 
 try:
@@ -26,12 +25,10 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only before dependen
 
 
 from src.analytics.aggregator import PREDICTIONS
+from src.analytics.tracking import FaceTracker
 from src.config import Settings
 from src.data.feature_contract import FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
-from src.pipeline.video_processor import (
-    _assign_temporary_face_ids,
-)
 from src.vision.feature_extractor import extract_frame_features
 from src.vision.landmarker import FaceLandmarkerRunner
 
@@ -346,16 +343,13 @@ class LiveCameraProcessor(VideoProcessorBase):
             num_faces=settings.live.max_faces,
         )
         self.landmarker.__enter__()
-        self.active_tracks: dict[int, dict[str, Any]] = {}
-        self.next_track_id = 1
         self.last_timestamp_ms = -1
         self.track_timeout_ms = max(1500, int(3000 / settings.live.inference_fps))
+        self.tracker = FaceTracker(track_timeout_ms=self.track_timeout_ms)
         self.inference_interval = 1.0 / settings.live.inference_fps
         self.last_inference_started = 0.0
         self.last_inference_completed = 0.0
         self.last_annotations: list[dict[str, Any]] = []
-        self._face_prob_history: dict[str, list[float]] = {}
-        self._track_calibrations: dict[str, list[dict[str, float]]] = {}
         self._close_lock = RLock()
         self._annotations_lock = RLock()
         self._pending_lock = RLock()
@@ -420,34 +414,9 @@ class LiveCameraProcessor(VideoProcessorBase):
                     f"{missing}. Expected exactly {FEATURE_NAMES}"
                 )
 
-            track_id = str(
-                observation.get("temporary_face_id")
-                or observation.get("temporary_face_index", 0)
-            )
-            calib = self._track_calibrations.setdefault(track_id, [])
-            if len(calib) < 20 and float(observation.get("quality_score", 0.0)) >= 0.60:
-                calib.append(
-                    {
-                        "eye_dist": float(features["eye_distance_rel"]),
-                        "pitch": float(features.get("head_pitch", 0.0) or 0.0),
-                        "yaw": float(features.get("head_yaw", 0.0) or 0.0),
-                    }
-                )
-
-            row = [features[name] for name in FEATURE_NAMES]
-            if len(calib) >= 5:
-                base_eye = float(np.median([c["eye_dist"] for c in calib]))
-                base_yaw = float(np.median([c["yaw"] for c in calib]))
-                base_pitch = float(np.median([c["pitch"] for c in calib]))
-                if base_eye > 0.15:
-                    scale = 0.425 / base_eye
-                    eye_idx = FEATURE_NAMES.index("eye_distance_rel")
-                    pitch_idx = FEATURE_NAMES.index("head_pitch")
-                    yaw_idx = FEATURE_NAMES.index("head_yaw")
-                    row[eye_idx] = row[eye_idx] * scale
-                    row[pitch_idx] = row[pitch_idx] - base_pitch
-                    row[yaw_idx] = row[yaw_idx] - base_yaw
-            rows.append(row)
+            t_id = int(observation.get("temporary_face_index", 0))
+            calibrated = self.tracker.get_calibrated_features(features, t_id)
+            rows.append([calibrated[name] for name in FEATURE_NAMES])
         return pd.DataFrame(rows, columns=FEATURE_NAMES)
 
     def _run_inference(self, image: Any, timestamp_ms: int, started_at: float) -> None:
@@ -457,13 +426,10 @@ class LiveCameraProcessor(VideoProcessorBase):
             timestamp_ms=timestamp_ms,
             landmarker=self.landmarker,
         )
-        self.next_track_id, self.active_tracks = _assign_temporary_face_ids(
-            observations,
-            self.active_tracks,
-            timestamp_ms=timestamp_ms,
-            next_track_id=self.next_track_id,
-            track_timeout_ms=self.track_timeout_ms,
-        )
+        self.tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
+
+        for observation in observations:
+            self.tracker.update_track_behavior(observation, timestamp_ms=timestamp_ms)
 
         valid_observations = [
             observation for observation in observations if observation["features"] is not None
@@ -489,20 +455,14 @@ class LiveCameraProcessor(VideoProcessorBase):
             probabilities = probabilities_by_observation.get(id(observation))
             confidence = None
             uncertain_reason = observation["quality_reason"]
-            if probabilities is not None:
-                attentive_probability = float(probabilities[attentive_index])
-                inattentive_probability = float(probabilities[inattentive_index])
-                if abs(attentive_probability + inattentive_probability - 1.0) > 0.05:
+            t_id = int(observation.get("temporary_face_index", 0))
+            track = self.tracker.tracks.get(t_id)
+            if probabilities is not None and track is not None:
+                raw_attentive = float(probabilities[attentive_index])
+                raw_inattentive = float(probabilities[inattentive_index])
+                if abs(raw_attentive + raw_inattentive - 1.0) > 0.05:
                     raise ValueError("Live model probabilities are not binary")
-                track_id = str(
-                    observation.get("temporary_face_id")
-                    or observation.get("temporary_face_index", 0)
-                )
-                history = self._face_prob_history.setdefault(track_id, [])
-                history.append(attentive_probability)
-                if len(history) > 5:
-                    history.pop(0)
-                smoothed_probability = sum(history) / len(history)
+                smoothed_probability = self.tracker.smooth_probability(t_id, raw_attentive)
                 pose = observation.get("head_pose") or {}
                 prediction, confidence, uncertain_reason = classify_probability_with_reason(
                     smoothed_probability,
@@ -513,7 +473,15 @@ class LiveCameraProcessor(VideoProcessorBase):
                     head_yaw=pose.get("yaw"),
                     head_pitch=pose.get("pitch"),
                     iris_gaze=observation.get("iris_gaze"),
+                    iris_gaze_v=observation.get("iris_gaze_v"),
+                    eye_closed_duration_ms=track.closed_duration_ms,
+                    is_blinking=track.is_blinking,
+                    is_drowsy=track.is_drowsy,
+                    previous_prediction=track.last_prediction,
+                    baseline_yaw=track.baseline_yaw,
+                    baseline_pitch=track.baseline_pitch,
                 )
+                self.tracker.record_prediction(t_id, prediction, confidence)
             else:
                 prediction = "Uncertain"
                 uncertain_reason = uncertain_reason or "Face not detected reliably"
