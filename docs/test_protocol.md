@@ -10,17 +10,19 @@ python -m ruff check .
 python -m compileall -q app.py pages src scripts tests
 ```
 
-The current suite contains 46 tests. It covers configuration/privacy rules, uncertainty and
-aggregation, the ordered 29-feature schema, missing-value handling, feature extraction and
-multi-face hand/phone association, head pose, quality/blur rejection, tracking and behavioral
-calibration, model training/bootstrap, live-camera processing/recording, and offline video
-processing. Verified in this workspace with `.\.venv\Scripts\python.exe -m pytest -q`:
-`46 passed`.
+The current suite contains 50 tests. It covers configuration/privacy rules, uncertainty and
+aggregation, the 29-feature runtime schema, 11-feature classifier schema, shared synthetic
+coordinate transformation, missing-value handling, feature extraction and multi-face hand/phone
+association, head pose, quality/blur rejection, tracking and behavioral calibration, independent
+model splits/calibration, bootstrap schema checks, live-camera processing/recording, and offline
+video processing. Verified in this workspace with `.\.venv\Scripts\python.exe -m pytest -q`:
+`50 passed`.
 
 ## Required manual checks before final MVP claim
 
-1. Process consented online-class webcam/video-call clips with clear single-face and multi-face
-   views.
+1. When consented data becomes available, process online-class webcam/video-call clips with clear
+   single-face and multi-face views. Such clips are prospective manual validation inputs, not data
+   used to train or evaluate the classifier in this public-data branch.
 2. Process occluded, poor-lighting, small-face, and no-face cases.
 3. Confirm only temporary face labels are emitted and no face recognition or cross-session identity
    is created.

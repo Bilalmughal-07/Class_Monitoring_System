@@ -14,7 +14,12 @@ import pandas as pd
 # Allow both `python scripts/audit_dataset.py ...` and package-style execution.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.data.feature_contract import FEATURE_NAMES, TARGET_COLUMN, adapt_mendeley_features
+from src.data.feature_contract import (
+    FEATURE_NAMES,
+    MODEL_FEATURE_NAMES,
+    TARGET_COLUMN,
+    adapt_mendeley_features,
+)
 
 DATASET_METADATA = {
     "name": "Students Attention Detection Dataset",
@@ -71,14 +76,18 @@ def audit_dataset(input_path: Path) -> dict:
             for column in frame.select_dtypes(exclude="number").columns
         },
         "feature_contract": {
-            "features": list(FEATURE_NAMES),
+            "runtime_features": list(FEATURE_NAMES),
+            "model_features": list(MODEL_FEATURE_NAMES),
+            "excluded_from_classifier": [
+                name for name in FEATURE_NAMES if name not in MODEL_FEATURE_NAMES
+            ],
             "derived_from": (
                 "face presence/count, normalized facial geometry, iris pupils, gaze_on_screen, "
                 "hand counts/positions/interaction, phone detection, and head-pose angles"
             ),
             "pose_features": ["head_pitch", "head_yaw", "head_roll"],
             "pose_units": "degrees",
-            "excluded_modules": [
+            "excluded_source_fields": [
                 "raw frame pixel coordinates (gazePoint_x/y, phone_loc_x/y)",
                 "categorical gaze/head strings",
                 "face width/height/area relative features",
@@ -129,17 +138,18 @@ def render_human_report(audit: dict) -> str:
         f"- Exact duplicate rows: **{audit['duplicate_row_count']}**",
         "- Participant/session identifiers: not present in the listed columns.",
         "",
-        "## Runtime-compatible feature contract",
+        "## Runtime extractor and classifier features",
         "",
-        f"The model input contains {len(contract['features'])} derived columns: ",
-        ", ".join(f"`{name}`" for name in contract["features"]),
-        ".",
+        (
+            f"The runtime adapter emits {len(contract['runtime_features'])} derived columns. "
+            f"The classifier uses {len(contract['model_features'])}: "
+            + ", ".join(f"`{name}`" for name in contract["model_features"])
+            + "."
+        ),
         "",
-        "Excluded feature families: "
-        + ", ".join(contract["excluded_modules"])
-        + ".",
-        "Face pose is included as pitch, yaw, and roll in degrees. Width/height/area "
-        "relative features remain excluded because the Mendeley frame resolution is not confirmed.",
+        "The remaining extracted runtime features are excluded from classifier inputs because "
+        "their source/runtime definitions or detector outputs are not established as equivalent.",
+        "Excluded source fields: " + ", ".join(contract["excluded_source_fields"]) + ".",
         "",
         "## Raw media and provenance",
         "",

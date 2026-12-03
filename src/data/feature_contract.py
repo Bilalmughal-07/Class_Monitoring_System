@@ -1,12 +1,4 @@
-"""Frozen 29-feature multi-modal training/inference contract (Option A).
-
-Retains the original 16 face geometry and head-pose features, plus 13 runtime-
-compatible MediaPipe multi-modal signals:
-- Face-relative iris/pupil coordinates (landmarks 468, 473)
-- Screen-centered gaze indicator (`gaze_on_screen`)
-- MediaPipe HandLandmarker normalized hand counts, locations, and interaction
-- MediaPipe ObjectDetector cell-phone presence and confidence
-"""
+"""Shared 29-feature extraction contract and conservative public-data model schema."""
 
 from __future__ import annotations
 
@@ -86,6 +78,22 @@ FEATURE_NAMES = (
     "phone_conf",
 )
 
+# These features share a mathematical transform across adapters; detector-level
+# and camera-domain parity are not established by this schema.
+MODEL_FEATURE_NAMES = (
+    "face_present",
+    "no_of_face",
+    "nose_tip_x_rel",
+    "nose_tip_y_rel",
+    "mouth_x_rel",
+    "mouth_y_rel",
+    "nose_mouth_distance_rel",
+    "pupil_left_x_rel",
+    "pupil_left_y_rel",
+    "pupil_right_x_rel",
+    "pupil_right_y_rel",
+)
+
 LANDMARK_INDEX = {
     "left_eye": 33,
     "right_eye": 263,
@@ -105,17 +113,67 @@ def _validate_mendeley_columns(frame: pd.DataFrame) -> None:
         raise ValueError(f"Mendeley input is missing required columns: {missing}")
 
 
-def _relative_coordinates(frame: pd.DataFrame, x: str, y: str) -> tuple[pd.Series, pd.Series]:
-    width = frame["face_w"].replace(0, np.nan)
-    height = frame["face_h"].replace(0, np.nan)
-    valid = frame["face_present"].eq(1) & width.notna() & height.notna()
-    x_rel = ((frame[x] - frame["face_x"]) / width).where(valid)
-    y_rel = ((frame[y] - frame["face_y"]) / height).where(valid)
-    return x_rel, y_rel
+def _eye_centered_coordinates(
+    points: Mapping[str, tuple[float, float]],
+) -> tuple[dict[str, tuple[float, float]], float, float]:
+    """Normalize points by inter-eye distance, with axes aligned to the eyes and nose."""
+    missing = {name: (float("nan"), float("nan")) for name in points}
+    anchor_names = ("left_eye", "right_eye", "nose_tip", "mouth")
+    if any(
+        not isfinite(value)
+        for name in anchor_names
+        for value in points[name]
+    ):
+        return missing, float("nan"), float("nan")
+
+    left_eye = points["left_eye"]
+    right_eye = points["right_eye"]
+    if right_eye[0] < left_eye[0]:
+        left_eye, right_eye = right_eye, left_eye
+    dx = right_eye[0] - left_eye[0]
+    dy = right_eye[1] - left_eye[1]
+    eye_distance = hypot(dx, dy)
+    if eye_distance <= np.finfo(float).eps:
+        return missing, float("nan"), float("nan")
+
+    origin = ((left_eye[0] + right_eye[0]) / 2, (left_eye[1] + right_eye[1]) / 2)
+    axis_x = dx / eye_distance
+    axis_y = dy / eye_distance
+    normal_x, normal_y = -axis_y, axis_x
+    nose = points["nose_tip"]
+    nose_projection = (nose[0] - origin[0]) * normal_x + (nose[1] - origin[1]) * normal_y
+    if abs(nose_projection) <= np.finfo(float).eps:
+        mouth = points["mouth"]
+        nose_projection = (
+            (mouth[0] - origin[0]) * normal_x + (mouth[1] - origin[1]) * normal_y
+        )
+    if nose_projection < 0:
+        normal_x, normal_y = -normal_x, -normal_y
+
+    normalized = {
+        name: (
+            ((point[0] - origin[0]) * axis_x + (point[1] - origin[1]) * axis_y)
+            / eye_distance,
+            ((point[0] - origin[0]) * normal_x + (point[1] - origin[1]) * normal_y)
+            / eye_distance,
+        )
+        for name, point in points.items()
+        if all(isfinite(value) for value in point)
+    }
+    normalized["left_eye"] = (-0.5, 0.0)
+    normalized["right_eye"] = (0.5, 0.0)
+    normalized.update(
+        {name: (float("nan"), float("nan")) for name in points if name not in normalized}
+    )
+    nose_mouth_distance = hypot(
+        points["mouth"][0] - points["nose_tip"][0],
+        points["mouth"][1] - points["nose_tip"][1],
+    ) / eye_distance
+    return normalized, 1.0, nose_mouth_distance
 
 
 def adapt_mendeley_features(frame: pd.DataFrame) -> pd.DataFrame:
-    """Convert audited Mendeley columns into the exact runtime feature schema."""
+    """Convert Mendeley columns into the shared runtime feature schema."""
 
     _validate_mendeley_columns(frame)
     numeric = frame.copy()
@@ -127,20 +185,29 @@ def adapt_mendeley_features(frame: pd.DataFrame) -> pd.DataFrame:
     result["face_present"] = numeric["face_present"]
     result["no_of_face"] = numeric["no_of_face"]
 
-    for name in ("left_eye", "right_eye", "nose_tip", "mouth"):
-        result[f"{name}_x_rel"], result[f"{name}_y_rel"] = _relative_coordinates(
-            numeric, f"{name}_x", f"{name}_y"
+    relative_rows: list[dict[str, Any]] = []
+    for row in numeric.itertuples(index=False):
+        row_values = row._asdict()
+        points = {
+            name: (float(row_values[f"{name}_x"]), float(row_values[f"{name}_y"]))
+            for name in ("left_eye", "right_eye", "nose_tip", "mouth")
+        }
+        normalized, eye_distance, nose_mouth_distance = _eye_centered_coordinates(points)
+        relative_rows.append(
+            {
+                **{
+                    f"{name}_{axis}_rel": normalized[name][index]
+                    for name in ("left_eye", "right_eye", "nose_tip", "mouth")
+                    for axis, index in (("x", 0), ("y", 1))
+                },
+                "eye_distance_rel": eye_distance,
+                "nose_mouth_distance_rel": nose_mouth_distance,
+            }
         )
+    geometry = pd.DataFrame(relative_rows, index=frame.index)
+    for column in geometry:
+        result[column] = geometry[column].where(numeric["face_present"].eq(1))
 
-    left_x = result["left_eye_x_rel"]
-    left_y = result["left_eye_y_rel"]
-    right_x = result["right_eye_x_rel"]
-    right_y = result["right_eye_y_rel"]
-    result["eye_distance_rel"] = np.hypot(right_x - left_x, right_y - left_y)
-    result["nose_mouth_distance_rel"] = np.hypot(
-        result["mouth_x_rel"] - result["nose_tip_x_rel"],
-        result["mouth_y_rel"] - result["nose_tip_y_rel"],
-    )
     result["face_aspect_ratio"] = (
         numeric["face_w"] / numeric["face_h"].replace(0, np.nan)
     ).where(numeric["face_present"].eq(1))
@@ -148,14 +215,58 @@ def adapt_mendeley_features(frame: pd.DataFrame) -> pd.DataFrame:
     result["head_yaw"] = np.degrees(numeric["head_yaw"])
     result["head_roll"] = np.degrees(numeric["head_roll"])
 
-    pupil_left_valid = (numeric["pupil_left_x"] > 0) & (numeric["pupil_left_y"] > 0)
-    pupil_right_valid = (numeric["pupil_right_x"] > 0) & (numeric["pupil_right_y"] > 0)
-    plx_rel, ply_rel = _relative_coordinates(numeric, "pupil_left_x", "pupil_left_y")
-    prx_rel, pry_rel = _relative_coordinates(numeric, "pupil_right_x", "pupil_right_y")
-    result["pupil_left_x_rel"] = plx_rel.where(pupil_left_valid)
-    result["pupil_left_y_rel"] = ply_rel.where(pupil_left_valid)
-    result["pupil_right_x_rel"] = prx_rel.where(pupil_right_valid)
-    result["pupil_right_y_rel"] = pry_rel.where(pupil_right_valid)
+    pupil_values: list[dict[str, float]] = []
+    for row in numeric.itertuples(index=False):
+        row_values = row._asdict()
+        points = {
+            name: (float(row_values[f"{name}_x"]), float(row_values[f"{name}_y"]))
+            for name in ("left_eye", "right_eye", "nose_tip", "mouth")
+        }
+        pupil_sources = [
+            (
+                float(row_values["pupil_left_x"]),
+                float(row_values["pupil_left_y"]),
+            ),
+            (
+                float(row_values["pupil_right_x"]),
+                float(row_values["pupil_right_y"]),
+            ),
+        ]
+        pupil_names = ("pupil_left", "pupil_right")
+        for name, point in zip(pupil_names, pupil_sources):
+            points[name] = point
+        normalized, _, _ = _eye_centered_coordinates(points)
+        valid_pupils = [
+            normalized[name]
+            for name, point in zip(pupil_names, pupil_sources)
+            if point[0] > 0
+            and point[1] > 0
+            and all(isfinite(value) for value in normalized[name])
+        ]
+        pupil_row = {
+            "pupil_left_x_rel": float("nan"),
+            "pupil_left_y_rel": float("nan"),
+            "pupil_right_x_rel": float("nan"),
+            "pupil_right_y_rel": float("nan"),
+        }
+        if len(valid_pupils) == 2:
+            valid_pupils.sort(key=lambda point: point[0])
+            pupil_row.update(
+                {
+                    "pupil_left_x_rel": valid_pupils[0][0],
+                    "pupil_left_y_rel": valid_pupils[0][1],
+                    "pupil_right_x_rel": valid_pupils[1][0],
+                    "pupil_right_y_rel": valid_pupils[1][1],
+                }
+            )
+        elif valid_pupils:
+            side = "left" if valid_pupils[0][0] < 0 else "right"
+            pupil_row[f"pupil_{side}_x_rel"] = valid_pupils[0][0]
+            pupil_row[f"pupil_{side}_y_rel"] = valid_pupils[0][1]
+        pupil_values.append(pupil_row)
+    pupil_frame = pd.DataFrame(pupil_values, index=frame.index)
+    for column in pupil_frame:
+        result[column] = pupil_frame[column].where(numeric["face_present"].eq(1))
 
     result["gaze_on_screen"] = numeric["gaze_on_screen"].astype(float)
     result["hand_count"] = numeric["hand_count"].astype(float)
@@ -212,35 +323,39 @@ def adapt_runtime_landmarks(
     iris_gaze_v: float | None = None,
     hand_features: Mapping[str, float] | None = None,
     phone_features: Mapping[str, float] | None = None,
+    frame_width: int | None = None,
+    frame_height: int | None = None,
 ) -> dict[str, float]:
-    """Convert normalized MediaPipe landmarks into the same 29-feature schema.
+    """Convert MediaPipe landmarks into the shared 29-feature extraction schema.
 
-    Coordinates use MediaPipe's unmirrored image convention: x increases from
-    the left edge of the decoded frame and y increases downward. The caller
-    supplies one face's landmarks, total face count, and optional hand/phone context.
+    When frame dimensions are supplied, normalized image coordinates are first
+    converted to pixels so horizontal and vertical units match the dataset.
     """
 
     if face_count < 1:
         raise ValueError("face_count must be at least 1 for a runtime face record")
+    if (frame_width is None) != (frame_height is None):
+        raise ValueError("frame_width and frame_height must be supplied together")
+    if frame_width is not None and (frame_width <= 0 or frame_height <= 0):
+        raise ValueError("frame dimensions must be positive")
+
+    scale_x = float(frame_width) if frame_width is not None else 1.0
+    scale_y = float(frame_height) if frame_height is not None else 1.0
 
     def coord(index: int, axis: str) -> float:
         point = landmarks[index]
         if isinstance(point, Mapping):
-            return float(point[axis])
-        return float(getattr(point, axis))
+            value = float(point[axis])
+        else:
+            value = float(getattr(point, axis))
+        return value * (scale_x if axis == "x" else scale_y)
 
     points = {
         name: (coord(index, "x"), coord(index, "y"))
         for name, index in LANDMARK_INDEX.items()
     }
-    all_x = [
-        float(point["x"] if isinstance(point, Mapping) else getattr(point, "x"))
-        for point in landmarks
-    ]
-    all_y = [
-        float(point["y"] if isinstance(point, Mapping) else getattr(point, "y"))
-        for point in landmarks
-    ]
+    all_x = [coord(index, "x") for index in range(len(landmarks))]
+    all_y = [coord(index, "y") for index in range(len(landmarks))]
     xs = all_x or [point[0] for point in points.values()]
     ys = all_y or [point[1] for point in points.values()]
     min_x, max_x = min(xs), max(xs)
@@ -250,10 +365,11 @@ def adapt_runtime_landmarks(
     width = max(max_x - min_x, np.finfo(float).eps)
     height = max(max_y - min_y, np.finfo(float).eps)
 
-    def rel(point: tuple[float, float]) -> tuple[float, float]:
-        return (point[0] - min_x) / width, (point[1] - min_y) / height
-
-    rel_points = {name: rel(point) for name, point in points.items()}
+    normalized_points, eye_distance, nose_mouth_distance = _eye_centered_coordinates(points)
+    rel_points = {
+        name: normalized_points[name]
+        for name in ("left_eye", "right_eye", "nose_tip", "mouth")
+    }
     left_eye = rel_points["left_eye"]
     right_eye = rel_points["right_eye"]
     nose = rel_points["nose_tip"]
@@ -279,12 +395,37 @@ def adapt_runtime_landmarks(
     has_iris = len(landmarks) >= 478
     eyes_visible = has_iris and (ear is None or ear >= 0.15)
     if eyes_visible:
-        pl = rel((coord(IRIS_LANDMARK_INDEX["pupil_left"], "x"),
-                  coord(IRIS_LANDMARK_INDEX["pupil_left"], "y")))
-        pr = rel((coord(IRIS_LANDMARK_INDEX["pupil_right"], "x"),
-                  coord(IRIS_LANDMARK_INDEX["pupil_right"], "y")))
-        pupil_left_x_rel, pupil_left_y_rel = pl
-        pupil_right_x_rel, pupil_right_y_rel = pr
+        pupil_points = {
+            **points,
+            "pupil_left": (
+                coord(IRIS_LANDMARK_INDEX["pupil_left"], "x"),
+                coord(IRIS_LANDMARK_INDEX["pupil_left"], "y"),
+            ),
+            "pupil_right": (
+                coord(IRIS_LANDMARK_INDEX["pupil_right"], "x"),
+                coord(IRIS_LANDMARK_INDEX["pupil_right"], "y"),
+            ),
+        }
+        pupil_coordinates, _, _ = _eye_centered_coordinates(pupil_points)
+        pupils = [
+            pupil_coordinates["pupil_left"],
+            pupil_coordinates["pupil_right"],
+        ]
+        pupils = [
+            point for point in pupils if all(isfinite(value) for value in point)
+        ]
+        pupil_left_x_rel = pupil_left_y_rel = float("nan")
+        pupil_right_x_rel = pupil_right_y_rel = float("nan")
+        if len(pupils) == 2:
+            pupils.sort(key=lambda point: point[0])
+            pupil_left_x_rel, pupil_left_y_rel = pupils[0]
+            pupil_right_x_rel, pupil_right_y_rel = pupils[1]
+        elif pupils:
+            side = "left" if pupils[0][0] < 0 else "right"
+            if side == "left":
+                pupil_left_x_rel, pupil_left_y_rel = pupils[0]
+            else:
+                pupil_right_x_rel, pupil_right_y_rel = pupils[0]
     else:
         pupil_left_x_rel = float("nan")
         pupil_left_y_rel = float("nan")
@@ -314,8 +455,8 @@ def adapt_runtime_landmarks(
         "nose_tip_y_rel": nose[1],
         "mouth_x_rel": mouth[0],
         "mouth_y_rel": mouth[1],
-        "eye_distance_rel": hypot(right_eye[0] - left_eye[0], right_eye[1] - left_eye[1]),
-        "nose_mouth_distance_rel": hypot(mouth[0] - nose[0], mouth[1] - nose[1]),
+        "eye_distance_rel": eye_distance,
+        "nose_mouth_distance_rel": nose_mouth_distance,
         "face_aspect_ratio": width / height,
         "head_pitch": pitch_val,
         "head_yaw": yaw_val,

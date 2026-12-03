@@ -1,8 +1,12 @@
+import json
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
 from src.data.feature_contract import (
     FEATURE_NAMES,
+    MODEL_FEATURE_NAMES,
     adapt_mendeley_features,
     adapt_runtime_landmarks,
     assert_feature_contract,
@@ -51,8 +55,10 @@ def sample_mendeley_frame():
 def test_mendeley_adapter_has_exact_contract_order():
     adapted = adapt_mendeley_features(sample_mendeley_frame())
     assert tuple(adapted.columns) == FEATURE_NAMES
-    assert adapted.loc[0, "left_eye_x_rel"] == 0.3
-    assert adapted.loc[0, "right_eye_x_rel"] == 0.7
+    assert adapted.loc[0, "left_eye_x_rel"] == pytest.approx(-0.5)
+    assert adapted.loc[0, "right_eye_x_rel"] == pytest.approx(0.5)
+    assert adapted.loc[0, "nose_tip_y_rel"] == pytest.approx(0.75)
+    assert adapted.loc[0, "nose_mouth_distance_rel"] == pytest.approx(0.625)
     assert len(adapted.columns) == 29
     assert adapted.loc[0, "head_pitch"] == pytest.approx(2.5, abs=0.01)
     assert adapted.loc[0, "head_yaw"] == pytest.approx(-4.0, abs=0.01)
@@ -116,7 +122,7 @@ def test_mendeley_zero_pupils_become_nan_and_runtime_478_populates_iris():
     adapted = adapt_mendeley_features(frame)
     assert pd.isna(adapted.loc[0, "pupil_left_x_rel"])
     assert pd.isna(adapted.loc[0, "pupil_left_y_rel"])
-    assert adapted.loc[0, "pupil_right_x_rel"] == pytest.approx(0.7, abs=0.01)
+    assert adapted.loc[0, "pupil_right_x_rel"] == pytest.approx(0.5, abs=0.01)
 
     landmarks = [
         {"x": 0.1 + (index % 20) * 0.02, "y": 0.1 + (index % 20) * 0.02}
@@ -151,3 +157,42 @@ def test_prediction_dataframe_accepts_frozen_contract():
     features = adapt_runtime_landmarks(landmarks, face_count=1)
     prediction_frame = pd.DataFrame([features], columns=FEATURE_NAMES)
     assert_feature_contract(prediction_frame)
+
+
+def test_training_and_runtime_geometry_share_the_same_coordinate_transform():
+    source = adapt_mendeley_features(sample_mendeley_frame())
+    landmarks = [{"x": 0.3, "y": 0.4, "z": 0.0} for _ in range(478)]
+    landmarks[33] = {"x": 0.2, "y": 50 / 240, "z": 0.0}
+    landmarks[263] = {"x": 0.4, "y": 50 / 240, "z": 0.0}
+    landmarks[1] = {"x": 0.3, "y": 80 / 240, "z": 0.0}
+    landmarks[13] = {"x": 0.3, "y": 105 / 240, "z": 0.0}
+    landmarks[468] = {"x": 0.2, "y": 50 / 240, "z": 0.0}
+    landmarks[473] = {"x": 0.4, "y": 50 / 240, "z": 0.0}
+    runtime = adapt_runtime_landmarks(
+        landmarks,
+        face_count=1,
+        frame_width=200,
+        frame_height=240,
+    )
+
+    for name in MODEL_FEATURE_NAMES:
+        assert runtime[name] == pytest.approx(source.loc[0, name])
+
+
+def test_published_feature_manifest_matches_code_schemas():
+    manifest_path = (
+        Path(__file__).resolve().parents[1]
+        / "data"
+        / "manifests"
+        / "feature_contract.json"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    assert manifest["runtime_feature_count"] == len(FEATURE_NAMES)
+    assert manifest["classifier_feature_count"] == len(MODEL_FEATURE_NAMES)
+    assert tuple(manifest["classifier_features"]) == MODEL_FEATURE_NAMES
+    assert tuple(
+        feature["name"]
+        for feature in manifest["features"]
+        if feature["classifier_input"]
+    ) == MODEL_FEATURE_NAMES

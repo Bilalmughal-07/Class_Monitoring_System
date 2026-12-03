@@ -1,8 +1,9 @@
 # Architecture
 
 The project has two inference entry points: recorded-video analysis and a separate live WebRTC
-page. Both use the same saved classifier, 29-feature contract, face/hand/object extraction,
-quality checks, temporary face tracking, and behavioral prediction logic.
+page. Both use the same saved classifier, 29-feature runtime extractor, 11-feature public-data
+model schema, face/hand/object extraction, quality checks, temporary face tracking, and behavioral
+prediction logic.
 
 The current target is online classes, using recorded webcam/video-call footage or a connected
 browser webcam. The app does not connect directly to conferencing platforms. After online-class
@@ -22,7 +23,9 @@ OpenCV decode + sampling              bounded latest-frame processing
                         |
      pose (OpenCV solvePnP) + 2D iris gaze + associations
                         |
-     29-feature adapter (Mendeley and runtime)
+     29-feature runtime adapter
+                        |
+     select 11 compatible classifier features
                         |
      saved imputer + Random Forest probabilities
                         |
@@ -35,10 +38,12 @@ OpenCV decode + sampling              bounded latest-frame processing
      annotated video, CSV/JSON summaries, manifest, Streamlit charts
 ```
 
-`src/data/feature_contract.py` defines the ordered 29-feature schema. The Mendeley adapter and
-runtime adapter must emit the same feature names and order. The model pipeline is trained offline;
-`src/bootstrap.py` may download missing verified assets and train/retrain a missing or incompatible
-model when the application starts. Public deployment has not been verified.
+`src/data/feature_contract.py` defines the ordered 29-feature runtime schema and the 11-feature
+classifier schema. Both data adapters apply the same eye-centered transform to the selected face
+and pupil landmarks. Other runtime cues are excluded from classifier inputs because source/runtime
+parity is unverified. The model pipeline is trained offline; `src/bootstrap.py` may download missing
+verified assets and train/retrain a missing or incompatible model when the application starts.
+Public deployment has not been verified.
 
 `src/vision/feature_extractor.py` associates hand and phone detections with faces and computes
 horizontal/vertical iris gaze. `src/analytics/tracking.py` provides short-lived IoU-based face

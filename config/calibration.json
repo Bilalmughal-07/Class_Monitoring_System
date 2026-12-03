@@ -1,96 +1,15 @@
 {
-  "calibrated_on": "2026-12-03",
-  "method": "holdout_validation_grid_search",
-  "validation_samples": 1249,
+  "calibrated_on": "2026-12-04",
+  "method": "validation_confidence_only",
+  "validation_samples": 936,
   "recommended_confidence_threshold": 0.6,
-  "recommended_min_quality_score": 0.5,
-  "accuracy": 0.922,
-  "macro_f1": 0.9219,
-  "balanced_accuracy": 0.9221,
-  "coverage": 0.9856,
-  "accepted_count": 1231,
-  "total_count": 1249,
-  "threshold_sweep": [
-    {
-      "confidence_threshold": 0.5,
-      "macro_f1": 0.9181,
-      "accuracy": 0.9182,
-      "balanced_accuracy": 0.9183,
-      "coverage": 0.9984,
-      "accepted_count": 1247,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.52,
-      "macro_f1": 0.9187,
-      "accuracy": 0.9188,
-      "balanced_accuracy": 0.919,
-      "coverage": 0.996,
-      "accepted_count": 1244,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.55,
-      "macro_f1": 0.9207,
-      "accuracy": 0.9208,
-      "balanced_accuracy": 0.9209,
-      "coverage": 0.9904,
-      "accepted_count": 1237,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.6,
-      "macro_f1": 0.9219,
-      "accuracy": 0.922,
-      "balanced_accuracy": 0.9221,
-      "coverage": 0.9856,
-      "accepted_count": 1231,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.65,
-      "macro_f1": 0.9211,
-      "accuracy": 0.9212,
-      "balanced_accuracy": 0.9212,
-      "coverage": 0.9752,
-      "accepted_count": 1218,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.7,
-      "macro_f1": 0.9209,
-      "accuracy": 0.921,
-      "balanced_accuracy": 0.9211,
-      "coverage": 0.9632,
-      "accepted_count": 1203,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.75,
-      "macro_f1": 0.9251,
-      "accuracy": 0.9252,
-      "balanced_accuracy": 0.9252,
-      "coverage": 0.9424,
-      "accepted_count": 1177,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.8,
-      "macro_f1": 0.9267,
-      "accuracy": 0.9269,
-      "balanced_accuracy": 0.9268,
-      "coverage": 0.8975,
-      "accepted_count": 1121,
-      "total_count": 1249
-    },
-    {
-      "confidence_threshold": 0.85,
-      "macro_f1": 0.9246,
-      "accuracy": 0.9247,
-      "balanced_accuracy": 0.9247,
-      "coverage": 0.8191,
-      "accepted_count": 1023,
-      "total_count": 1249
-    }
-  ]
+  "accuracy": 0.8552803129074316,
+  "macro_f1": 0.8533498695191588,
+  "balanced_accuracy": 0.8521605316555678,
+  "coverage": 0.8194444444444444,
+  "accepted_count": 767,
+  "total_count": 936,
+  "quality_threshold_calibrated": false,
+  "minimum_validation_coverage": 0.8,
+  "runtime_quality_gate_note": "The runtime face-quality threshold is configured separately and is not calibrated from processed public rows."
 }

@@ -16,7 +16,7 @@ This document is the single authoritative engineering specification and progress
 ### Instructions for Coding Agents:
 1. **No Hallucinations or Fabricated Metrics:** Never report fictional model accuracy or synthesize test metrics without real data. If ground truth is missing, report the blocker explicitly.
 2. **Strict Privacy Boundary:** Never implement face recognition, student naming, biometric enrollment, or persistent cross-session tracking. All facial detections must remain anonymous temporary processing indexes (`Face 0`, `Face 1`).
-3. **Preserve the Frozen Feature Contract:** The active Option A model requires an exact, ordered **29-feature schema** (`FEATURE_NAMES` in `src/data/feature_contract.py`). Never alter feature names, ordering, or units without updating both the training adapter and runtime inference extractor simultaneously.
+3. **Preserve Both Feature Schemas:** The runtime extractor emits the ordered 29-feature schema (`FEATURE_NAMES`); the public-data classifier consumes the ordered 11-feature subset (`MODEL_FEATURE_NAMES`). Keep both adapters, model validation, tests, and documentation aligned when changing either schema.
 4. **Defensive Error Handling:** Ensure all video decoders, landmark extractors, and WebRTC streams handle corrupted frames, missing faces, and extreme poses gracefully without crashing Streamlit.
 5. **Comply with Course Rubrics:** Every phase of work must directly satisfy the 135-mark rubric defined in `Rubrics_SoftwareCategory.md` and avoid the fatal penalty deductions outlined in `AI_Project_Statement.md`.
 
@@ -46,7 +46,7 @@ When instructions or specifications conflict, resolve them using this strict pre
 
 ## 3. Current Progress & Rubric Evidence (135 Marks)
 
-This status snapshot reflects the repository workspace on 2026-12-03. It is an engineering status,
+This status snapshot reflects the repository workspace on 2026-12-04. It is an engineering status,
 not an official score prediction; only course evaluators can assign rubric marks. Check
 `TASK_LEDGER.md` for current verification and `docs/limitations.md` for acceptance gaps.
 
@@ -55,12 +55,12 @@ not an official score prediction; only course evaluators can assign rubric marks
 | Rubric Dimension | Max Marks | Repository Evidence | Remaining evidence or action |
 | :--- | :---: | :--- | :--- |
 | **1. Problem Definition** | 6 | Problem context and requirements are documented. | Final wording and evaluator score are outside this repository audit. |
-| **2. Dataset & Preprocessing** | 8 | Audited 6,244-row V3 CSV; one duplicate removed; stratified holdout and train-fitted imputation. | Reproduce on each submission environment. |
+| **2. Dataset & Preprocessing** | 8 | Audited 6,244-row V3 CSV; one duplicate removed; stratified 70/15/15 split and train-fitted imputation. | Reproduce on each submission environment. |
 | **3. Algorithm Understanding** | 20 | Three model candidates benchmarked; technical rationale in report and viva guide. | Each member must demonstrate individual understanding. |
-| **4. Model Implementation** | 15 | Trained Random Forest pipeline with ordered 29-feature training/runtime contract. | Validate feature semantics on independent local footage. |
-| **5. Model Evaluation** | 12 | Internal holdout metrics and generated figures exist; current RF accuracy 0.9175, macro-F1 0.9174. | No independent online-class video performance result is established. |
+| **4. Model Implementation** | 15 | Trained Random Forest pipeline with an 11-feature public-data classifier schema and shared runtime transform. | Validate feature semantics on consented independent footage when available. |
+| **5. Model Evaluation** | 12 | Separate validation/test metrics and generated figures exist; RF locked-test macro-F1 is 0.8396 on accepted rows at 83.56% coverage. | No independent online-class video performance result is established. |
 | **6. Streamlit Application** | 20 | Recorded-video application, live WebRTC page, exports, and bootstrap are implemented. | Public deployment and hosted WebRTC operation are unverified. |
-| **7. Testing & Reliability** | 12 | 46 automated tests passed locally on 2026-12-03. | Camera/network and multi-environment acceptance remain. |
+| **7. Testing & Reliability** | 12 | 49 automated tests pass; Ruff and compileall pass. | Camera/network and multi-environment acceptance remain. |
 | **8–9. Viva & Live Modification** | 20 | Preparation guide and drills exist. | Rehearsal is a team activity; no completion evidence is stored. |
 | **10. Report, Code & Presentation** | 12 | Report and 15-slide content exist in Markdown; source and supporting docs are present. | PDF/PPTX exports and demo recording/link are not in the repository. |
 | **11. Technical Demonstration** | 10 | Offline and live application paths are implemented. | Final classroom demo, permissions, and multi-laptop run need evidence. |
@@ -84,8 +84,8 @@ engineering changes are implemented, while independent validation and deployment
 - **Next action:** Keep online classes as the current target and validate on independent, labeled online-class recordings. Evaluate hybrid and physical settings separately before extending claims.
 
 ### Limitation 2: Ground-Truth Validation on Online-Class Footage
-- **Status: Open.** A local `online_validation.mp4` and label CSV exist in this workspace; labels span 0–5,900 ms for two temporary face indexes. No processed run output exists under `reports/runs/`. The current `config/calibration.json` sweep uses 1,249 Mendeley holdout rows, not these local labels.
-- **Next action:** Record and annotate longer consented footage, run analysis, keep calibration and final-test sessions separate, and report local metrics only after matching labels to predictions.
+- **Status: Open.** The public-data branch does not use participant recordings. Mendeley provides processed features but no raw video or participant/session identifiers; its row-wise locked test does not establish camera-domain performance.
+- **Next action:** When consented data becomes available, record and annotate online-class webcam/video-call footage, group partitions by participant/session, and keep calibration and final-test sessions separate.
 
 ### Limitation 3: Missing Visual Evaluation Artifacts
 - **Status: Implemented.** `scripts/generate_evaluation_figures.py` creates confusion-matrix, ROC/PR, feature-importance, and model-comparison figures. Four PNGs are present locally; Git ignores these generated figures.
@@ -172,16 +172,19 @@ engineering changes are implemented, while independent validation and deployment
         (Video player, annotated preview, interactive charts, CSV exports)
 ```
 
-### 5.1 The Frozen 29-Feature Multi-Modal Contract (Option A)
-The model accepts exactly 29 features in strict order (`FEATURE_NAMES` in `src/data/feature_contract.py`):
-- **Core Face & Pose Geometry (16):** `face_present`, `no_of_face`, normalized eyes/nose/mouth (`{left_eye,right_eye,nose_tip,mouth}_{x,y}_rel`), `eye_distance_rel`, `nose_mouth_distance_rel`, `face_aspect_ratio`, `head_pitch`, `head_yaw`, `head_roll`.
-- **Multi-Modal Iris, Gaze, Hand & Phone Cues (+13):** `pupil_left_x_rel`, `pupil_left_y_rel`, `pupil_right_x_rel`, `pupil_right_y_rel`, `gaze_on_screen`, `hand_count`, `left_hand_x`, `left_hand_y`, `right_hand_x`, `right_hand_y`, `hand_obj_interaction`, `phone_present`, `phone_conf`.
-MediaPipe runtime execution uses `FaceLandmarkerRunner`, `HandLandmarkerRunner` (`models/hand_landmarker.task`), and `ObjectDetectorRunner` (`models/efficientdet_lite0.tflite`).
+### 5.1 Runtime Extraction and Public-Data Classifier Schemas
+The runtime extractor emits 29 features in strict order (`FEATURE_NAMES`). The classifier uses 11:
+`face_present`, `no_of_face`, eye-centered `nose_tip` and `mouth` coordinates,
+`nose_mouth_distance_rel`, and four eye-centered pupil coordinates (`MODEL_FEATURE_NAMES`).
+Pose, face-box geometry, screen gaze, hand, interaction, and phone cues remain runtime-only because
+source/runtime parity is unverified. Both data adapters use an eye-line coordinate frame, orient
+its perpendicular axis toward the nose, and normalize by inter-eye distance. MediaPipe runtime
+execution uses `FaceLandmarkerRunner`, `HandLandmarkerRunner`, and `ObjectDetectorRunner`.
 
 ### 5.2 solvePnP 3D Head Pose Normalization
 Head pose is derived using OpenCV's `solvePnP` with a 3D canonical facial model and 6 facial landmarks (nose tip, chin, left eye corner, right eye corner, left mouth corner, right mouth corner).
 - **Euler Angle Normalization:** Pitch is normalized to the physical interval $[-90^\circ, +90^\circ]$ to prevent 180-degree mathematical ambiguities from falsely classifying camera-facing students as inattentive.
-- **Missing Pose Handling:** If pose computation fails due to occlusion, features remain `NaN` and are imputed during model inference using `SimpleImputer(strategy='median', add_indicator=True)`.
+- **Missing Pose Handling:** If pose computation fails due to occlusion, runtime pose remains unavailable for behavioral rules. Pose is not an input to the public-data classifier; missing pupil inputs remain missing and are handled by the fitted pipeline imputer.
 
 ### 5.3 Uncertainty & Confidence Decision Logic
 The application enforces a dual-condition rejection gate:
@@ -236,26 +239,26 @@ decision boundaries. Do not present them as proven indicators of attention.
 Any coding agent should execute tasks in this sequence:
 
 ```
-[Implemented: Multi-modal application and internal evaluation]
-  └── 29-feature model -> offline video -> live WebRTC page -> 46 passing tests -> figures
+[Implemented: Runtime extraction and public-data classifier baseline]
+  └── 29 runtime features / 11 model inputs -> offline video -> live WebRTC -> 49 passing tests -> figures
 [Open: External validation]
-  └── Record/annotate independent local footage -> analyze -> report coverage and errors
+  └── When consented recordings are available, group by participant/session -> analyze -> report coverage and errors
 [Open: Deployment and demonstration]
   └── Verify public deployment and hosted WebRTC -> multi-laptop rehearsal
 [Open: Submission packaging]
   └── Export report/slides -> create demo recording/link -> verify required bundle
 ```
 
-### Phase 1: Online-Class Validation Video & Threshold Calibration (Open)
-1. **Record Video:** The workspace has a short labeled local sample, but it does not cover the planned 30–60 second evaluation. Capture a longer consented online-class session (e.g., recorded video-call tiles or webcam footage) with observable behavior:
+### Phase 1: Online-Class Video Validation (Open)
+1. **Record Video:** No participant-recorded footage is used in this public-data branch. When consent and data are available, capture a longer online-class session (e.g., recorded video-call tiles or webcam footage) with observable behavior:
    - *Attentive:* Facing the screen/camera, taking notes, or looking at the shared lecture content.
    - *Inattentive:* Sustained looking down at a mobile phone, looking away completely, or sleeping.
-2. **Annotate:** Extend `data/raw/online_validation_labels.csv` or create a separate annotation file using `[timestamp_ms, temporary_face_index, ground_truth]`. Keep final-test footage separate from calibration data.
+2. **Annotate:** Create an annotation file using `[timestamp_ms, temporary_face_index, ground_truth]`. Keep final-test footage separate from calibration data and split by participant/session.
 3. **Execute Analysis:**
    ```powershell
    python scripts/run_video_analysis.py data/raw/online_validation.mp4 --output-dir reports/runs/online_validation
    ```
-4. **Calibrate:** Only after validating prediction/label alignment, and only with the validation split. Do not overwrite or describe the current Mendeley-holdout sweep as local calibration.
+4. **Calibrate:** Only after validating prediction/label alignment, and only with the external validation split. The current public-data confidence calibration uses Mendeley validation rows and does not calibrate runtime face quality.
    ```powershell
    python scripts/calibrate_thresholds.py reports/runs/online_validation/predictions.csv --output config/calibration.json
    ```
@@ -268,8 +271,8 @@ earlier weighted-score proposal is not implemented; change code or revise that p
 the desired behavior is decided and tested.
 
 ### Phase 2: Evaluation Visualizations Suite (Implemented)
-`scripts/generate_evaluation_figures.py` produces confusion matrix, ROC/PR, feature importance for
-the 29-feature model, and candidate model comparison. Current generated PNGs are ignored by Git;
+`scripts/generate_evaluation_figures.py` produces validation confusion matrices, ROC/PR, feature
+importance for the 11-feature classifier, and candidate model comparison. Generated PNGs are ignored by Git;
 regenerate them from current metrics/model before packaging.
 
 ### Phase 3: Streamlit Community Cloud Deployment (Not Verified)
@@ -289,7 +292,7 @@ regenerate them from current metrics/model before packaging.
    - Dataset Audit (Mendeley V3, 6,244 instances, data limitations).
    - System Architecture & Pipeline Workflow Diagram.
    - Methodology (Feature extraction, solvePnP pose, Scikit-Learn pipeline).
-   - Experimental Results (Internal holdout + Local video validation).
+   - Experimental Results (public processed-feature validation/test; camera validation remains future work).
    - Ethical Considerations, Privacy Guarantees & Limitations.
    - Conclusion & Future Work.
 2. **Presentation Slides:** Fifteen-slide Markdown draft exists at `docs/Presentation_Slides.md`; export to required format and verify content:
@@ -321,8 +324,8 @@ regenerate them from current metrics/model before packaging.
    - Modify overlay text color for `Inattentive` from Red `(0, 0, 255)` to Orange `(0, 165, 255)` in `src/pipeline/video_processor.py`.
    - Add a metric in Streamlit for "Percentage of frames with >2 faces".
 3. **Viva Technical Questions (Rubric Item 8 — 10 Marks):**
-   - *Why did you choose Random Forest over Logistic Regression?* (On the current internal 29-feature holdout, Random Forest achieved 0.9174 macro-F1 versus 0.8897 for Logistic Regression. These are processed-feature results, not online-class video performance.)
-   - *How do you prevent data leakage?* (Train/test split was performed prior to fitting the median imputer; imputation parameters are learned strictly on the training partition).
+   - *Why did you choose Random Forest over Logistic Regression?* (On the 11-feature public-data classifier schema, Random Forest achieved validation macro-F1 0.8116 versus 0.7005 for Logistic Regression. Selection uses validation, and the locked test macro-F1 is 0.8396 on accepted rows at 83.56% coverage. These are processed-feature results, not online-class video performance.)
+   - *How do you prevent data leakage?* (The stratified train/validation/test split is created before fitting; candidates and imputers fit on training rows only, validation is used for model/threshold selection, and test rows are reserved for final evaluation.)
    - *How does your system handle extreme head turns?* (The quality gate can reject technically poor faces. When pose is available, `predict.py` applies yaw/pitch behavioral rules and may classify an observation as inattentive. These thresholds have not been independently validated on classroom footage.)
    - *Why target online classes first?* (Mendeley V3 is processed online-learning data, so online webcam/video-call footage is the closest intended use. This does not prove a 1:1 match or accuracy. Hybrid and physical classrooms introduce different camera and visibility conditions and require separate validation before they become supported targets.)
 
@@ -337,14 +340,14 @@ Class_Monitoring_System/
 │   └── certs/                          # Local TLS certificates for HTTPS mobile testing
 ├── config/
 │   ├── settings.yaml                   # Global runtime, live, and privacy settings
-│   └── calibration.json                # Internal Mendeley-holdout threshold sweep; not local calibration
+│   └── calibration.json                # Mendeley validation confidence calibration; no quality calibration
 ├── data/
 │   ├── external/                       # Audited Mendeley V3 CSV dataset (git-ignored)
 │   ├── manifests/                      # Audited metadata and frozen feature contracts
-│   │   ├── feature_contract.json       # Exact ordered 29-feature contract specification
+│   │   ├── feature_contract.json       # Runtime and classifier feature schemas
 │   │   └── mendeley_audit.json         # Mendeley dataset cryptographic & statistical audit
 │   ├── processed/                      # Intermediate processed training splits
-│   └── raw/                            # Sample and local validation classroom MP4s (git-ignored)
+│   └── raw/                            # Optional user-provided recordings; not used by this branch
 ├── docs/
 │   ├── architecture.md                 # System dataflow and pipeline architecture
 │   ├── labeling_guidelines.md          # Ground-truth behavioral annotation protocol
@@ -365,7 +368,7 @@ Class_Monitoring_System/
 ├── reports/
 │   ├── data_audit.md                   # Human-readable summary of Mendeley V3 dataset
 │   ├── figures/                        # Locally generated, git-ignored evaluation plots
-│   ├── metrics/                        # Internal holdout evaluation JSON metrics
+│   ├── metrics/                        # Validation selection and locked-test JSON metrics
 │   └── runs/                           # Ignored run outputs; currently only placeholder is present
 ├── scripts/
 │   ├── audit_dataset.py                # Audits Mendeley dataset integrity and column schemas
@@ -373,7 +376,7 @@ Class_Monitoring_System/
 │   ├── calibrate_thresholds.py         # Calibrates confidence thresholds on labelled validation data
 │   ├── create_local_tls_cert.py        # Generates self-signed TLS cert for mobile camera testing
 │   ├── download_assets.py              # Downloads Mendeley dataset and MediaPipe task model
-│   ├── generate_evaluation_figures.py  # Generates holdout evaluation plots
+│   ├── generate_evaluation_figures.py  # Generates validation evaluation plots
 │   ├── generate_validation_video.py    # Builds a local sample/validation video
 │   ├── run_video_analysis.py           # CLI runner for offline recorded video inference
 │   └── train_model.py                  # Trains and serializes Random Forest pipeline
@@ -382,13 +385,13 @@ Class_Monitoring_System/
 │   │   ├── aggregator.py               # Anonymous temporal window aggregation logic
 │   │   └── tracking.py                 # Short-lived anonymous tracking and calibration
 │   ├── data/
-│   │   └── feature_contract.py         # Single adapter boundary for 29-feature training & inference
+│   │   └── feature_contract.py         # 29-feature runtime and 11-feature classifier schemas
 │   ├── live_camera/
 │   │   └── processor.py                # WebRTC video frame processor, queue manager, and recorder
 │   ├── ml/
 │   │   ├── calibrate.py                # Threshold calibration optimization routines
 │   │   ├── predict.py                  # Stable prediction record schema and uncertainty rejection
-│   │   └── training.py                 # Training pipeline, model selection, and holdout evaluation
+│   │   └── training.py                 # Train/validation/test pipeline and model selection
 │   ├── pipeline/
 │   │   └── video_processor.py          # Recorded MP4 decoding, inference loop, overlays, and CSV export
 │   └── vision/
@@ -398,7 +401,7 @@ Class_Monitoring_System/
 │       └── quality.py                  # Face bounding box, blur, and landmark quality scoring
 │   ├── bootstrap.py                    # Verified asset/model bootstrap for app startup
 │   └── config.py                       # Runtime configuration loader and validation
-├── tests/                              # Automated pytest suite (46 tests passed in this workspace)
+├── tests/                              # Automated pytest suite (50 tests pass in this workspace)
 ├── app.py                              # Main Streamlit web application entrypoint
 ├── AI_Project_Statement.md             # Official FAST-NUCES semester project statement
 ├── Rubrics_SoftwareCategory.md         # Official 135-mark evaluation rubric

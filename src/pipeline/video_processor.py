@@ -16,7 +16,7 @@ import pandas as pd
 from src.analytics.aggregator import aggregate_predictions
 from src.analytics.tracking import FaceTracker
 from src.config import Settings
-from src.data.feature_contract import FEATURE_NAMES
+from src.data.feature_contract import MODEL_FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
 from src.vision.feature_extractor import extract_frame_features
 from src.vision.landmarker import (
@@ -504,7 +504,7 @@ def process_video(
 
     model = joblib.load(model_path)
     model_feature_names = tuple(str(name) for name in getattr(model, "feature_names_in_", ()))
-    if model_feature_names and model_feature_names != FEATURE_NAMES:
+    if model_feature_names and model_feature_names != MODEL_FEATURE_NAMES:
         raise ValueError(
             "Saved model feature schema does not match runtime contract. "
             "Retrain the model or call ensure_system_assets()."
@@ -597,7 +597,9 @@ def process_video(
                             calibrated_features = tracker.get_calibrated_features(
                                 features, track.track_id
                             )
-                            model_frame = pd.DataFrame([calibrated_features], columns=FEATURE_NAMES)
+                            model_frame = pd.DataFrame(
+                                [calibrated_features], columns=MODEL_FEATURE_NAMES
+                            )
                             probabilities = model.predict_proba(model_frame)[0]
                             classes = list(model.classes_)
                             raw_attentive = float(probabilities[classes.index(0)])

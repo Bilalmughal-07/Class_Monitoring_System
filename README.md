@@ -12,15 +12,19 @@ The project reports `Attentive`, `Inattentive`, or `Uncertain`. These are proxy 
 
 The repository implements recorded-video inference and a separate live WebRTC camera page. The
 offline run can produce an annotated video, face-level predictions, time-window and per-face
-summaries, a JSON summary, and a manifest. The model uses a frozen 29-feature contract and the
-current local automated suite reports 46 passing tests.
+summaries, a JSON summary, and a manifest. The runtime extractor exposes 29 features; the public-data
+classifier uses a conservative 11-feature subset with harmonized eye-centered geometry. Training
+and evaluation use only the public Mendeley processed-feature CSV, not locally recorded participant
+footage.
+User-uploaded videos and live webcam frames are runtime inputs only; they are not used to train or
+evaluate the saved classifier.
 
-The saved classifier scores 91.75% accuracy and 0.9174 macro-F1 on the internal Mendeley
-processed-feature holdout. These are not online-class video results. A short local video/label sample
-exists in this workspace, but its labels cover only 0–5.9 seconds; the calibration JSON was
-generated from the Mendeley holdout. Independent local validation and final-test acceptance remain
-open. Asset bootstrap and WebRTC STUN configuration exist, but public Streamlit deployment and
-hosted live-camera operation have not been verified.
+The evaluation uses separate stratified training, validation, and test partitions. Current selected
+model results and calibration are reported in `reports/metrics/internal_metrics.json` and
+`config/calibration.json`. These are internal row-wise processed-feature results, not online-class
+video results; the public dataset has no participant/session IDs. Independent webcam validation
+remains open. Asset bootstrap and WebRTC STUN configuration exist, but public Streamlit deployment
+and hosted live-camera operation have not been verified.
 
 See [TASK_LEDGER.md](TASK_LEDGER.md) for implementation status and [MVP_Agentic_Development_Plan.md](MVP_Agentic_Development_Plan.md) for the acceptance gates.
 
@@ -38,34 +42,32 @@ python scripts/train_model.py data/external/attention_detection_dataset_v3.csv `
   --model models/attentiveness_pipeline.joblib `
   --metadata models/model_metadata.json `
   --metrics reports/metrics/internal_metrics.json
+python scripts/calibrate_model_thresholds.py data/external/attention_detection_dataset_v3.csv `
+  models/attentiveness_pipeline.joblib config/calibration.json
 ```
 
 The repository intentionally excludes raw videos, the downloaded CSV, the MediaPipe task binary,
 the trained joblib model, TLS certificates, and generated run artifacts. The commands above
 download or regenerate those local artifacts without committing them.
 
-## Model A feature contract
+## Public-data classifier feature set
 
-Model A uses exactly these 29 features, in the frozen order defined by
-`src/data/feature_contract.py`:
+The runtime extractor retains a 29-feature output contract for separate runtime behavior. The
+classifier uses 11 features whose geometric definitions can be transformed consistently in both
+the public-data and runtime adapters:
 
 ```text
 face_present, no_of_face,
-left_eye_x_rel, left_eye_y_rel, right_eye_x_rel, right_eye_y_rel,
 nose_tip_x_rel, nose_tip_y_rel, mouth_x_rel, mouth_y_rel,
-eye_distance_rel, nose_mouth_distance_rel, face_aspect_ratio,
-head_pitch, head_yaw, head_roll,
-pupil_left_x_rel, pupil_left_y_rel, pupil_right_x_rel, pupil_right_y_rel,
-gaze_on_screen, hand_count, left_hand_x, left_hand_y, right_hand_x, right_hand_y,
-hand_obj_interaction, phone_present, phone_conf
+nose_mouth_distance_rel,
+pupil_left_x_rel, pupil_left_y_rel, pupil_right_x_rel, pupil_right_y_rel
 ```
 
-The contract includes normalized face geometry, degree-valued pitch/yaw/roll, iris coordinates,
-screen-gaze signal, hand features, and phone/hand interaction signals. MediaPipe Face, Hand, and
-Object Detector runners supply runtime signals; OpenCV `solvePnP` estimates pose. Mendeley source
-fields are adapted to the same ordered names. Missing estimates remain missing for pipeline
-imputation. Raw pixel coordinates, face width/height/area, and unaligned categorical source fields
-are excluded.
+Landmarks use an eye-centered local coordinate frame, scaled by inter-eye distance. Runtime
+coordinates are converted to frame pixels before normalization. Pose, face-box geometry,
+screen-gaze, hand, interaction, and phone-confidence features remain excluded from classifier
+inputs because their source/runtime parity is unverified. Missing pupil estimates remain missing
+for pipeline imputation. See [the feature compatibility audit](docs/feature_compatibility.md).
 
 Retrain Model A with:
 
@@ -77,9 +79,9 @@ python scripts/train_model.py data/external/attention_detection_dataset_v3.csv `
 ```
 
 The saved model and metadata are under `models/`; internal evaluation metrics are written to
-`reports/metrics/internal_metrics.json`. Current selected-model holdout results are accuracy
-0.9175, balanced accuracy 0.9177, macro-F1 0.9174, ROC-AUC 0.9254, PR-AUC 0.8910, Brier score
-0.0784, and log loss 0.3002. They describe processed-feature holdout performance only.
+`reports/metrics/internal_metrics.json`. Model choice and confidence calibration use validation
+rows, and the untouched test partition is evaluated once. Metrics describe processed-feature
+performance only; the CSV has no participant/session identifiers and is not a webcam-video test.
 
 ## Setup
 

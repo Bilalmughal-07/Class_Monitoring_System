@@ -307,6 +307,8 @@ def extract_frame_features(
             iris_gaze_v=iris_gaze_v,
             hand_features=hand_feats,
             phone_features=phone_feats,
+            frame_width=int(frame_width) if frame_width and frame_height else None,
+            frame_height=int(frame_height) if frame_width and frame_height else None,
         )
         if tuple(features) != FEATURE_NAMES:
             raise ValueError("Runtime extractor returned a feature schema mismatch")

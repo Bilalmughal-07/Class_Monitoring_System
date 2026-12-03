@@ -67,18 +67,17 @@ validation. The project has not verified a public Streamlit deployment.
   - `1 = Inattentive`: 2,999 instances (48.1%)
 - **Data Quality & Leakage Prevention:**
   - 1 exact duplicate row pruned before splitting.
-  - Stratified 80/20 train/test holdout (4,994 training rows, 1,249 holdout test rows).
-  - Scikit-Learn `SimpleImputer(strategy="median", add_indicator=True)` fitted strictly on training partition.
+  - Stratified 70/15/15 row-wise split: 4,370 train, 936 validation, 937 test rows.
+  - Candidates and imputer fit on training rows; validation selects the model and confidence threshold; test is reserved for final evaluation.
+  - No participant/session IDs are available, so this is not unseen-person evaluation.
 
 ---
 
-### Slide 6: The Frozen 29-Feature Multi-Modal Contract (Option A)
-- **Maximizing Accuracy Without Training-Serving Skew:**
-  - Upgraded from the 16-feature baseline (**79.26%**) to a **29-feature MediaPipe multi-modal contract**:
-    - **1–16 (Core Face & Pose):** Presence, count, relative eye/nose/mouth coordinates, `eye_distance_rel`, `nose_mouth_distance_rel`, `face_aspect_ratio`, 3D `head_pitch/yaw/roll`.
-    - **17–21 (Iris & Gaze):** `pupil_left_{x,y}_rel`, `pupil_right_{x,y}_rel` (landmarks 468 & 473), and `gaze_on_screen`.
-    - **22–26 (Hands):** `hand_count`, `left_hand_{x,y}`, `right_hand_{x,y}` via `HandLandmarker`.
-    - **27–29 (Phone Distraction):** `hand_obj_interaction`, `phone_present`, `phone_conf` via `ObjectDetector` (`efficientdet_lite0`).
+### Slide 6: Runtime Extraction and Public-Data Model Features
+- **29 runtime outputs; conservative 11-feature classifier:**
+  - Classifier uses face presence/count, nose/mouth geometry, nose-to-mouth distance, and four pupil coordinates.
+  - Landmark coordinates use a shared eye-centered frame, oriented toward the nose and normalized by inter-eye distance.
+  - Pose, screen gaze, hand, interaction, phone, and face-box signals remain runtime-only because source/runtime parity is unverified.
 
 ---
 
@@ -97,27 +96,25 @@ validation. The project has not verified a public Streamlit deployment.
 ---
 
 ### Slide 8: Machine Learning Core — Model Selection
-- **Three-Way Multi-Modal Benchmark (29 Features):**
-  - Attentiveness exhibits strong non-linear cross-modal dependencies (gaze center, pupil location, hand-phone proximity, and 3D pose).
+- **Three-Way Benchmark (11 Classifier Features):**
+  - Candidate choice is based on validation macro-F1, then balanced accuracy.
 - **Selected Model Parameters (`RandomForestClassifier`):**
   - 300 balanced decision trees (`class_weight="balanced"`, `max_depth=16`, `min_samples_leaf=2`).
-  - Gini impurity criterion capturing cross-modal splits cleanly.
-- **Benchmark Results on Internal Holdout:**
-  - **Random Forest (Selected):** **91.75% Accuracy**, **0.9174 Macro-F1** (+12.49% vs. 16-feature model).
-  - **HistGradientBoosting:** **91.59% Accuracy**, **0.9158 Macro-F1**.
-  - **Logistic Regression:** **89.03% Accuracy**, **0.8897 Macro-F1**.
+  - Gini impurity criterion captures non-linear interactions among the selected facial geometry features.
+- **Validation Results:**
+  - **Random Forest (Selected):** **81.41% Accuracy**, **0.8116 Macro-F1**.
+  - **HistGradientBoosting:** **79.59% Accuracy**, **0.7943 Macro-F1**.
+  - **Logistic Regression:** **71.37% Accuracy**, **0.7005 Macro-F1**.
 
 ---
 
-### Slide 9: Root Cause Bottleneck — The Domain Shift Disconnect
-- **The Empirical Discovery:**
-  - In the Mendeley dataset, `head_pitch` and `head_yaw` were small displacement ratios ($[-0.076, +0.074]$), which converted to only $[-4.3^\circ, +4.2^\circ]$.
-  - At runtime, `solvePnP` produces true physical angles ($-35^\circ$ to $+35^\circ$).
-  - Decision trees had never seen angles $>4.2^\circ$, causing inverted predictions on real heads (e.g., yaw $-30^\circ$ output $74.7\%$ attentive!).
-- **The Solution — Adaptive Neutral Calibration:**
-  - `FaceTracker` collects up to 20 qualifying samples and computes a baseline after at least five:
-    $$\Delta\text{yaw} = \text{yaw}_t - \text{median}(\text{yaw}_{\text{baseline}}), \quad \Delta\text{pitch} = \text{pitch}_t - \text{median}(\text{pitch}_{\text{baseline}})$$
-  - Intended to mitigate pose/camera offsets; external validation is still required.
+### Slide 9: Feature Compatibility and Domain-Shift Limits
+- **The audit finding:**
+  - Matching names and units did not prove that source pose, gaze, hand, and phone values matched runtime detector outputs.
+  - Mendeley provides processed features but no raw video or participant/session identifiers.
+- **The response:**
+  - Exclude unverified modalities from classifier input; use a shared eye-centered transform for the 11 retained face/iris features.
+  - Synthetic tests verify transformation consistency, not real-camera parity or performance.
 
 ---
 
@@ -133,28 +130,20 @@ validation. The project has not verified a public Streamlit deployment.
 
 ---
 
-### Slide 11: Quantitative Holdout Results & ROC Analysis
-- **Option A Metrics Summary (Internal 20% Holdout, n = 1,249):**
-  - **Accuracy:** **91.75%** (up from 79.26%)
-  - **Balanced Accuracy:** **91.77%**
-  - **Macro-F1:** **0.9174**
-  - **Attentive F1:** **0.9201** (Precision: 92.7%, Recall: 91.4%)
-  - **Inattentive F1:** **0.9148** (Precision: 90.8%, Recall: 92.2%)
-  - **Brier Score Loss:** **0.0784** (down 50.5% from 0.1583) | **Log Loss:** **0.3002**
-- **Separation Quality:**
-  - **ROC-AUC:** **0.9254** (up from 0.8519).
-  - **PR-AUC:** **0.8910** (Baseline chance: 0.480).
+### Slide 11: Validation and Locked Test Results
+- **Selected Random Forest:**
+  - Validation default-boundary macro-F1: **0.8116**.
+  - Locked test all-row macro-F1: **0.7997**; ROC-AUC: **0.8657**.
+  - At the validation-calibrated confidence threshold, accepted test macro-F1: **0.8396** at **83.56% coverage**.
+- **Interpretation:** Processed-feature results only; the row-wise split cannot establish unseen-person or webcam-video generalization.
 
 ---
 
-### Slide 12: Empirical Rejection Threshold Calibration
-- **Rejection Gate Sweep (`config/calibration.json`):**
+### Slide 12: Validation-Only Confidence Calibration
+- **Calibration (`config/calibration.json`):**
   - `Uncertain` is an application-level rejection state, not counted as inattentive.
-  - **At $C_{\text{th}} = 0.60$ (Configured Default):**
-    - **Accuracy: 92.20%** | **Macro-F1: 0.9219**
-    - **Coverage: 98.56%** (1,231 of 1,249 Mendeley internal holdout samples retained; not local-video validation).
-  - **At $C_{\text{th}} = 0.80$:**
-    - **Accuracy: 92.69%** | **Macro-F1: 0.9267** | **Coverage: 89.75%**.
+  - Threshold selected on validation: **0.60**, with **0.8533 macro-F1** and **81.94% coverage**.
+  - Selection requires at least 80% validation coverage; runtime face-quality threshold is not calibrated from this CSV.
 
 ---
 
@@ -169,9 +158,9 @@ validation. The project has not verified a public Streamlit deployment.
 ---
 
 ### Slide 14: Testing, Reliability & Verification
-- **Automated Testing Suite (46 tests passed in this workspace on 2026-12-03):**
+- **Automated Testing Suite (50 tests passed in this workspace):**
   - `test_behavioral_calibration.py` (16 tests): Blink state machine, drowsiness, cell-phone override, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
-  - `test_feature_contract.py` (9 tests): Strict 29-feature schema ordering, missing pose & zero-pupil NaN preservation.
+  - `test_feature_contract.py`: Strict runtime schema ordering, 11-feature model parity, shared coordinate transform, and missing pupil handling.
   - `test_feature_extractor.py` (3 tests): Head pose emission and multi-face spatial hand/phone assignment.
   - `test_live_camera.py` (6 tests): Frame batching, decimation, recording state.
   - `test_video_pipeline.py` (2 tests): Blank video handling, pipeline CSV export.
@@ -183,7 +172,9 @@ validation. The project has not verified a public Streamlit deployment.
 ### Slide 15: Conclusion & Future Roadmap
 - **Project Achievements:**
   - Delivered a complete, working, privacy-safe attentiveness detection system.
-  - Upgraded to Option A multi-modal MediaPipe vision (`Face` + `Hand` + `Object`), raising accuracy from **79.26% to 91.75%** (**92.20% at 98.56% coverage**).
+  - Established a public-data baseline with independent validation-based selection and a locked row-wise test split.
+  - Kept 29 runtime features, but limited classifier inputs to 11 harmonized face/iris features.
+  - Locked test macro-F1 is **0.8396 on accepted rows at 83.56% coverage**; this is not webcam-video performance.
   - Implemented pose calibration and temporal blink handling to mitigate known failure modes; their effect on independent online-class footage remains unvalidated.
 - **Future Enhancements:**
   - Validate a clearly defined hybrid-classroom setup, then physical classrooms, as separate future domains.

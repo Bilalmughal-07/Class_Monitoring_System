@@ -307,6 +307,7 @@ with evaluation_tab:
     if METRICS_PATH.exists():
         metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
         st.write(f"Selected model: `{metrics['selected_model']}`")
+        st.subheader("Validation-set candidate comparison")
         rows = []
         for name, values in metrics["candidates"].items():
             rows.append(
@@ -319,8 +320,22 @@ with evaluation_tab:
                 }
             )
         st.dataframe(pd.DataFrame(rows), width="stretch")
-        st.subheader("Selected-model confusion matrix")
-        selected_matrix = metrics["candidates"][metrics["selected_model"]]["confusion_matrix"]
+        test_metrics = metrics["test"]
+        accepted_metrics = test_metrics["accepted_metrics"]
+        all_rows_metrics = test_metrics["all_rows"]
+        st.subheader("Untouched test-set results")
+        st.write(
+            f"Confidence threshold: {test_metrics['confidence_threshold']:.2f} · "
+            f"coverage: {test_metrics['coverage']:.1%} · "
+            f"accepted rows: {test_metrics['accepted_rows']} / {test_metrics['total_rows']}"
+        )
+        st.write(
+            f"Accepted-row macro-F1: {accepted_metrics['macro_f1']:.3f} · "
+            f"accepted-row balanced accuracy: {accepted_metrics['balanced_accuracy']:.3f} · "
+            f"all-row ROC-AUC: {all_rows_metrics['roc_auc']:.3f}"
+        )
+        st.subheader("Selected-model test confusion matrix (accepted rows)")
+        selected_matrix = accepted_metrics["confusion_matrix"]
         st.dataframe(
             pd.DataFrame(
                 selected_matrix,
@@ -330,7 +345,8 @@ with evaluation_tab:
             width="stretch",
         )
         st.caption(
-            "These are internal held-out processed-feature metrics, not online-class video metrics."
+            "The public CSV has no participant/session IDs, so this row-wise processed-feature "
+            "test does not measure generalization to unseen people or online-class video."
         )
     else:
         st.info("No saved evaluation metrics are available yet.")

@@ -52,16 +52,15 @@ The viva evaluates individual algorithmic and implementation understanding acros
 #### Q1: "Where does your training data come from, and how did you prevent data leakage?"
 - **Answer:** 
   "Our model is trained on the published **Mendeley Students Attention Detection Dataset V3** (DOI: `10.17632/smzggbnkd2.3`, CC BY 4.0), containing 6,244 processed feature rows associated with online-learning data. It is not a raw-video collection available to this project.
-  To prevent data leakage, we performed a stratified 80/20 train/test split **before** applying any data transformations. Our missing-value imputer (`SimpleImputer(strategy='median', add_indicator=True)`) is fitted strictly on the training partition (`X_train`) and only transforms the holdout test set (`X_test`). Imputation parameters are never learned on the full dataset."
+  To reduce leakage, we use a stratified row-wise 70/15/15 train/validation/test split before fitting transformations. Candidates and the median imputer fit on training rows; validation is used for model selection and confidence calibration; test rows are reserved for the final estimate. Mendeley has no participant/session IDs, so the split does not prove generalization to unseen people."
 
-#### Q2: "What is your Frozen 29-Feature Contract and why are raw pixel dimensions excluded?"
+#### Q2: "What features does the classifier use, and why is it a subset of the runtime contract?"
 - **Answer:**
-  "Our upgraded Option A contract enforces 29 scale-invariant features in strict order: 16 facial geometry & 3D pose features (`face_present`, `no_of_face`, normalized eye/nose/mouth coordinates, inter-ocular & nose-mouth distances, `face_aspect_ratio`, `head_pitch/yaw/roll`), plus 4 normalized iris/pupil coordinates (`468`, `473`), `gaze_on_screen`, 5 hand tracking features (`hand_count`, `left/right_hand_{x,y}`), `hand_obj_interaction`, and 2 phone cues (`phone_present`, `phone_conf`).
-  We still exclude raw frame pixel locations (`gazePoint_x/y`, `phone_loc_x/y`) and face area dimensions because raw pixel coordinates break when moving from 1280x720 to 640x480 webcams. All retained coordinates are normalized either to the face bounding box or to `[0, 1]` image space."
+  "The runtime extractor emits 29 features, but the public-data classifier consumes 11: face presence/count, nose/mouth positions, nose-to-mouth distance, and four pupil coordinates. Both data adapters transform these landmarks into the same eye-centered coordinate frame, oriented toward the nose and scaled by inter-eye distance. Pose, gaze, hand, interaction, phone, and face-box cues stay outside the classifier because matching names do not prove source/runtime parity."
 
 #### Q3: "How does your system handle missing landmarks or pose failures?"
 - **Answer:**
-  "If a student's face is partially occluded or turned away, `solvePnP` cannot solve the pose vector. Rather than silently coercing missing angles to zero (which would falsely represent a student looking dead straight ahead), our adapter records `np.nan`. During inference, our Scikit-Learn pipeline's `SimpleImputer` replaces `NaN` with the training median and activates an explicit binary missingness indicator column (`missingindicator_head_pitch`)."
+  "Missing or invalid pupil estimates remain `np.nan` and are handled by the Scikit-Learn pipeline's median imputer and missingness indicators, fitted on training rows only. Pose can also be unavailable at runtime, but it is excluded from the public-data classifier and is handled separately by runtime behavior logic."
 
 ---
 
@@ -70,7 +69,7 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q1: "Why did you select Random Forest over Logistic Regression or Gradient Boosting?"
 - **Answer:**
-  "We benchmarked Logistic Regression, Random Forest, and HistGradientBoosting on the same 29-feature internal holdout. Logistic Regression achieved 89.03% accuracy (0.8897 macro-F1), HistGradientBoosting achieved 91.59% (0.9158 macro-F1), and Random Forest reached **91.75% accuracy, 0.9174 macro-F1, and 0.9254 ROC-AUC**. Random Forest had the lowest log loss (0.3002 vs. 0.3284 for HistGradientBoosting). These are processed-feature metrics, not local online-class video performance."
+  "We compare Logistic Regression, Random Forest, and HistGradientBoosting on the same 11-feature validation partition. Random Forest is selected with **0.8116 validation macro-F1** versus 0.7943 for HistGradientBoosting and 0.7005 for Logistic Regression. On the untouched row-wise test split, it reaches **0.7997 all-row macro-F1**; at the validation-calibrated confidence threshold, accepted-row macro-F1 is **0.8396 at 83.56% coverage**. These are processed-feature results, not online-class video performance."
 
 #### Q2: "What hyperparameters govern your Random Forest model?"
 - **Answer:**
@@ -81,8 +80,7 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q3: "Explain your Brier Score and how you calibrated the rejection threshold."
 - **Answer:**
-  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Option A Random Forest achieved a Brier score of **0.0784** and log loss of 0.3002 on the internal holdout. These metrics do not establish calibration on local online-class video.
-  In `config/calibration.json`, a confidence-threshold sweep uses the 1,249-row Mendeley internal holdout. At the configured default of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, it reports **92.20% accuracy, 0.9219 macro-F1, and 98.56% holdout coverage** (and 92.69% accuracy / 89.75% coverage at $C_{\text{th}} = 0.80$). This is not local online-class video validation."
+  "The confidence threshold is selected on validation predictions only, with an 80% minimum coverage requirement. `config/calibration.json` currently selects $C_{\text{th}}=0.60$, with validation macro-F1 0.8533 and coverage 81.94%. The runtime face-quality threshold is configured separately because the processed CSV does not contain a compatible quality score. Neither calibration result establishes camera-video performance."
 
 ---
 

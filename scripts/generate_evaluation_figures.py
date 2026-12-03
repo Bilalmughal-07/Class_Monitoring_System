@@ -19,10 +19,14 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import auc, precision_recall_curve, roc_curve
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
-from src.data.feature_contract import TARGET_COLUMN, adapt_mendeley_features
+from src.data.feature_contract import (
+    MODEL_FEATURE_NAMES,
+    TARGET_COLUMN,
+    adapt_mendeley_features,
+)
+from src.ml.training import stratified_train_validation_test_split
 
 
 def generate_figures(
@@ -47,12 +51,15 @@ def generate_figures(
     # FIGURE 1: Confusion Matrices (All Candidate Models)
     # -------------------------------------------------------------
     candidates_meta = [
-        ("logistic_regression", "Logistic Regression"),
-        ("random_forest", "Random Forest"),
-        ("hist_gradient_boosting", "HistGradientBoosting"),
+        ("logistic_regression", "Logistic Regression (Validation)"),
+        ("random_forest", "Random Forest (Validation)"),
+        ("hist_gradient_boosting", "HistGradientBoosting (Validation)"),
     ]
     available_models = [
-        (key, f"{label} (Selected)" if key == metrics["selected_model"] else label)
+        (
+            key,
+            f"{label} (Selected)" if key == metrics["selected_model"] else label,
+        )
         for key, label in candidates_meta
         if key in metrics["candidates"]
     ]
@@ -102,11 +109,11 @@ def generate_figures(
     # FIGURE 2: ROC & Precision-Recall Curves
     # -------------------------------------------------------------
     raw_df = pd.read_csv(data_path).drop_duplicates().reset_index(drop=True)
-    X = adapt_mendeley_features(raw_df)
+    X = adapt_mendeley_features(raw_df).loc[:, MODEL_FEATURE_NAMES]
     y = pd.to_numeric(raw_df[TARGET_COLUMN], errors="coerce").astype(int)
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
+    X_train, y_train, X_validation, y_validation, _X_test, _y_test = (
+        stratified_train_validation_test_split(X, y, random_state=42)
     )
 
     selected_pipe = joblib.load(model_path)
@@ -129,12 +136,12 @@ def generate_figures(
 
     fig, (ax_roc, ax_pr) = plt.subplots(1, 2, figsize=(11.5, 4.8), dpi=300)
     for pipe, label, color, style in curves:
-        probs = pipe.predict_proba(X_test)[:, 1]
-        fpr, tpr, _ = roc_curve(y_test, probs)
+        probs = pipe.predict_proba(X_validation)[:, 1]
+        fpr, tpr, _ = roc_curve(y_validation, probs)
         roc_auc = auc(fpr, tpr)
         ax_roc.plot(fpr, tpr, color=color, lw=2.2, linestyle=style, label=f"{label} (AUC = {roc_auc:.3f})")
 
-        precision, recall, _ = precision_recall_curve(y_test, probs)
+        precision, recall, _ = precision_recall_curve(y_validation, probs)
         pr_auc = auc(recall, precision)
         ax_pr.plot(recall, precision, color=color, lw=2.2, linestyle=style, label=f"{label} (AUC = {pr_auc:.3f})")
 
@@ -143,17 +150,17 @@ def generate_figures(
     ax_roc.set_ylim([0.0, 1.05])
     ax_roc.set_xlabel("False Positive Rate (1 - Specificity)", fontweight="semibold")
     ax_roc.set_ylabel("True Positive Rate (Sensitivity / Recall)", fontweight="semibold")
-    ax_roc.set_title("Receiver Operating Characteristic (ROC)", fontsize=12, fontweight="bold")
+    ax_roc.set_title("Validation ROC", fontsize=12, fontweight="bold")
     ax_roc.legend(loc="lower right", fontsize=9)
     ax_roc.grid(True, linestyle=":", alpha=0.6)
 
-    baseline_pr = y_test.sum() / len(y_test)
+    baseline_pr = y_validation.sum() / len(y_validation)
     ax_pr.plot([0, 1], [baseline_pr, baseline_pr], color="gray", lw=1.2, linestyle="--", label=f"Baseline ({baseline_pr:.2f})")
     ax_pr.set_xlim([0.0, 1.0])
     ax_pr.set_ylim([0.0, 1.05])
     ax_pr.set_xlabel("Recall", fontweight="semibold")
     ax_pr.set_ylabel("Precision", fontweight="semibold")
-    ax_pr.set_title("Precision-Recall Curve", fontsize=12, fontweight="bold")
+    ax_pr.set_title("Validation Precision-Recall Curve", fontsize=12, fontweight="bold")
     ax_pr.legend(loc="lower left", fontsize=9)
     ax_pr.grid(True, linestyle=":", alpha=0.6)
 
@@ -163,7 +170,7 @@ def generate_figures(
     print(f"Generated {roc_pr_file}")
 
     # -------------------------------------------------------------
-    # FIGURE 3: Feature Importance Ranking (29 Contract Features)
+    # FIGURE 3: Feature Importance Ranking (Classifier Features)
     # -------------------------------------------------------------
     model = selected_pipe.named_steps["model"]
     if not hasattr(model, "feature_importances_"):
@@ -200,7 +207,12 @@ def generate_figures(
 
     plt.yticks(range(len(sorted_features)), sorted_features, fontsize=9)
     plt.xlabel("Gini Feature Importance Weight", fontweight="bold", fontsize=11)
-    plt.title(f"Option A Multi-Modal Feature Importance ({len(feat_names_in)} Features)", fontweight="bold", fontsize=12, pad=12)
+    plt.title(
+        f"Public-Data Model Feature Importance ({len(feat_names_in)} Features)",
+        fontweight="bold",
+        fontsize=12,
+        pad=12,
+    )
 
     for bar, val in zip(bars, sorted_importances):
         plt.text(
@@ -257,7 +269,12 @@ def generate_figures(
             )
 
     ax.set_ylabel("Score (%)", fontweight="semibold")
-    ax.set_title("Option A Multi-Modal Algorithm Comparison (29 Features)", fontweight="bold", fontsize=12, pad=26)
+    ax.set_title(
+        f"Validation Model Comparison ({len(MODEL_FEATURE_NAMES)} Features)",
+        fontweight="bold",
+        fontsize=12,
+        pad=26,
+    )
     ax.set_xticks(x)
     ax.set_xticklabels(metric_labels, fontweight="semibold")
     ax.set_ylim(0, 108)

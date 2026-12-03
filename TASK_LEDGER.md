@@ -1,10 +1,11 @@
 # Implementation Task Ledger
 
-**Status snapshot:** 2026-12-03. The current model contract has 29 features; the local automated
-suite passes 46 tests. Internal holdout metrics must not be presented as online-class video results.
-The short local labeled clip is not sufficient for external acceptance. Refer to
-`docs/limitations.md` for the validation/deployment boundaries. Older verification entries below
-are retained as history and are not the current status.
+**Status snapshot:** 2026-12-04. The runtime extractor exposes 29 features; the public-data
+classifier uses 11 audited inputs. The local automated suite passes 50 tests. Evaluation uses
+separate train/validation/test rows, but the public dataset has no participant/session IDs or raw
+video. These processed-feature metrics are not online-class video results. Refer to
+`docs/limitations.md` for validation/deployment boundaries. Older verification entries below are
+retained as history and are not the current status.
 
 | ID | Phase | Task | Status | Evidence | Next action |
 |---|---|---|---|---|---|
@@ -12,26 +13,27 @@ are retained as history and are not the current status.
 | P0-002 | 0 | Create runnable Streamlit shell | Complete | `python -m streamlit run app.py` starts successfully | Keep UI claims aligned with artifacts |
 | P0-003 | 0 | Add privacy-safe prediction and aggregation contracts | Complete | Unit-tested `src/ml/predict.py` and `src/analytics/aggregator.py` | Reuse in offline and Streamlit inference |
 | P1-001 | 1 | Acquire and audit official Mendeley CSV data | Complete | V3 CSV, `scripts/audit_dataset.py`, `data/manifests/mendeley_audit.json` | Preserve audit citation and source hash |
-| P2-001 | 2 | Freeze compatible feature contract | Complete | `src/data/feature_contract.py`; exact ordered 29-feature contract | Preserve training/runtime parity |
+| P2-001 | 2 | Define runtime and classifier feature schemas | Complete | 29-feature runtime contract plus 11-feature classifier schema; shared synthetic coordinate test | Preserve both schemas and parity tests |
 | P3-001 | 3 | Implement multi-modal MediaPipe/OpenCV extraction | Complete in code | Face, hand, object, iris/gaze, pose, quality, and association modules | Validate on a longer consented recording |
-| P4-001 | 4 | Train and save real classifier | Complete | 29-feature Random Forest pipeline, metadata, internal metrics; 91.75% accuracy and 0.9174 macro-F1 on holdout | Keep internal and external results separate |
-| P5-001 | 5 | Validate and calibrate on local footage | In progress / not accepted | Local video and labels exist; labels cover 0–5,900 ms; no local run output found | Collect and annotate longer independent validation/test clips |
+| P4-001 | 4 | Train and save public-data classifier | Complete | 11-feature Random Forest pipeline, model metadata, validation metrics, and locked row-wise test metrics | Keep processed-feature results separate from video claims |
+| P5-001 | 5 | Validate on online-class footage | Open | No participant recordings used; public data has no raw video or participant/session IDs | When consented data is available, annotate and split by participant/session |
 | P6-001 | 6 | Build offline video inference | Implemented; prior smoke evidence is historical | CLI and processor generate annotated video, prediction CSV, window/per-face summaries, JSON summary, preview, and manifest; no current run output is present under `reports/runs/` | Re-run and retain a sample manifest, then repeat on labeled footage |
 | P7-001 | 7 | Connect Streamlit to real inference | Implemented in code; previous UI smoke evidence is historical | Upload metadata/progress, Results summary, timeline charts, per-face table, privacy warning, evaluation view, and artifact downloads | Re-run the UI flow in the current environment |
-| P7-002 | 7 | Add separate live webcam analyzer | Implemented in code | `src/live_camera/processor.py`, `pages/2_Live_Camera.py`, shared 29-feature model, temporary tracking, performance counters, optional recording | Run browser/camera and hosted-network smoke tests |
+| P7-002 | 7 | Add separate live webcam analyzer | Implemented in code | `src/live_camera/processor.py`, `pages/2_Live_Camera.py`, 11-feature model input, temporary tracking, performance counters, optional recording | Run browser/camera and hosted-network smoke tests |
 | P7-003 | 7 | Add behavioral logic and pipeline parity | Implemented in code | Shared tracking, blink state, neutral calibration, 2D gaze, blur quality check, and prediction rules | Validate behavior on independent labeled footage |
-| P7-004 | 7 | Option A MediaPipe Multi-Modal Expansion (29 Features) | Complete | Expanded contract (`src/data/feature_contract.py`) to 29 features adding iris pupils (`468, 473`), `gaze_on_screen`, `HandLandmarker` (`hand_landmarker.task`), and `ObjectDetector` (`efficientdet_lite0.tflite`); multi-face hand/phone association; benchmarked LR + RF + HistGB; RF improved to 91.75% accuracy / 0.9174 Macro-F1 (92.20% at 98.56% coverage with `C_th=0.60`); 46 pytest tests pass | Evaluate on labelled multi-student recordings |
+| P7-004 | 7 | Retain multi-modal runtime extraction with audited classifier subset | Complete | 29 runtime features; classifier excludes unverified pose/gaze/hand/phone semantics and uses 11 harmonized face/iris features; 50 tests pass | Evaluate on separately labelled multi-student recordings when consented data is available |
 | P8-001 | 8 | Final QA and MVP gate | Open | Unit tests pass; external validation, public deployment, camera/network testing, and final deliverable exports remain unverified | Complete external evaluation and environment-specific acceptance |
 
 ## Current verified snapshot
 
 - Model: `RandomForestClassifier` selected from Logistic Regression, Random Forest, and
-  HistGradientBoosting; current contract contains 29 ordered features.
-- Internal holdout (1,249 rows): accuracy 0.9175, balanced accuracy 0.9177, macro-F1 0.9174,
-  ROC-AUC 0.9254, PR-AUC 0.8910, Brier 0.0784, log loss 0.3002.
-- Internal confidence-threshold sweep: at threshold 0.60, accuracy 0.9220, macro-F1 0.9219,
-  coverage 0.9856 (1,231/1,249). This uses the Mendeley holdout, not local footage.
-- Local test run on 2026-12-03: `.\.venv\Scripts\python.exe -m pytest -q` → 46 passed.
+  HistGradientBoosting on validation macro-F1; classifier schema contains 11 ordered features.
+- Split: 4,370 train, 936 validation, 937 row-wise test samples; no group identifiers exist.
+- Validation: default-boundary macro-F1 0.8116; confidence threshold 0.60 achieves macro-F1
+  0.8533 at 81.94% coverage, subject to an 80% minimum coverage requirement.
+- Locked test: all-row macro-F1 0.7997; confidence-accepted macro-F1 0.8396 at 83.56% coverage.
+  These remain processed-feature metrics, not camera-video evidence.
+- Current test run: `.\.venv\Scripts\python.exe -m pytest -q` → 50 passed; Ruff and compileall pass.
 - Evaluation plotting script and four figure files exist locally in `reports/figures/`; generated
   figures are ignored by Git and can be recreated with `python scripts/generate_evaluation_figures.py`.
 - Bootstrap downloads/verifies missing assets and trains/retrains a missing or incompatible model.

@@ -1,9 +1,10 @@
 from pathlib import Path
 
+import joblib
 import pandas as pd
 
-from src.data.feature_contract import FEATURE_NAMES
-from src.ml.training import train_and_save
+from src.data.feature_contract import FEATURE_NAMES, MODEL_FEATURE_NAMES
+from src.ml.training import stratified_train_validation_test_split, train_and_save
 
 
 def test_training_saves_reloadable_artifacts(tmp_path: Path):
@@ -59,8 +60,34 @@ def test_training_saves_reloadable_artifacts(tmp_path: Path):
     assert (tmp_path / "metadata.json").exists()
     assert set(result["candidates"]) == expected_models
     assert "metadata" in result
-    assert result["metadata"]["feature_names"] == list(FEATURE_NAMES)
-    assert result["metadata"]["feature_count"] == 29
+    assert result["metadata"]["feature_names"] == list(MODEL_FEATURE_NAMES)
+    assert result["metadata"]["runtime_feature_names"] == list(FEATURE_NAMES)
+    assert result["metadata"]["feature_count"] == len(MODEL_FEATURE_NAMES)
     assert result["metadata"]["usable_rows"] == len(rows)
     split = result["metadata"]["split"]
-    assert split["train_rows"] + split["test_rows"] == len(rows)
+    assert (
+        split["train_rows"] + split["validation_rows"] + split["test_rows"] == len(rows)
+    )
+    assert result["validation"] == result["candidates"][result["selected_model"]]
+    assert result["test"]["total_rows"] == split["test_rows"]
+    assert result["test"]["confidence_threshold"] == result["confidence_calibration"][
+        "confidence_threshold"
+    ]
+    assert result["test"]["accepted_metrics"]["macro_f1"] >= 0
+    assert result["test"]["all_rows"]["macro_f1"] >= 0
+    assert tuple(joblib.load(tmp_path / "model.joblib").feature_names_in_) == MODEL_FEATURE_NAMES
+
+
+def test_train_validation_test_split_is_deterministic_and_disjoint():
+    features = pd.DataFrame({"value": range(40)})
+    target = pd.Series([index % 2 for index in range(40)])
+    split = stratified_train_validation_test_split(features, target, random_state=17)
+    repeated = stratified_train_validation_test_split(features, target, random_state=17)
+
+    x_train, _, x_validation, _, x_test, _ = split
+    assert set(x_train.index).isdisjoint(x_validation.index)
+    assert set(x_train.index).isdisjoint(x_test.index)
+    assert set(x_validation.index).isdisjoint(x_test.index)
+    assert [part.index.tolist() for part in (x_train, x_validation, x_test)] == [
+        part.index.tolist() for part in (repeated[0], repeated[2], repeated[4])
+    ]

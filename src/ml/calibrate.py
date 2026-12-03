@@ -27,13 +27,25 @@ class CalibrationResult:
 def calibrate_thresholds(
     records: pd.DataFrame,
     *,
-    confidence_grid: Iterable[float] = (0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90),
+    confidence_grid: Iterable[float] = (
+        0.50,
+        0.55,
+        0.60,
+        0.65,
+        0.70,
+        0.75,
+        0.80,
+        0.85,
+        0.90,
+    ),
     quality_grid: Iterable[float] = (0.0, 0.25, 0.50, 0.60, 0.70),
+    minimum_coverage: float = 0.80,
 ) -> CalibrationResult:
     """Choose rejection thresholds using validation labels only.
 
     `label` must be 0 for Attentive and 1 for Inattentive. Rejected rows are
-    excluded from classification metrics and reported through coverage.
+    excluded from classification metrics and reported through coverage. By default,
+    selection maximizes macro-F1 subject to at least 80% validation coverage.
     """
 
     required = {"attentive_probability", "quality_score", "label"}
@@ -42,6 +54,8 @@ def calibrate_thresholds(
         raise ValueError(f"Calibration records are missing columns: {missing}")
     if records.empty:
         raise ValueError("Cannot calibrate thresholds on an empty validation set")
+    if not 0 <= minimum_coverage <= 1:
+        raise ValueError("minimum_coverage must be between 0 and 1")
 
     frame = records.dropna(subset=list(required)).copy()
     if frame.empty or frame["label"].nunique() < 2:
@@ -54,7 +68,11 @@ def calibrate_thresholds(
             (frame["confidence"] >= confidence_threshold)
             & (frame["quality_score"] >= quality_threshold)
         ]
-        if accepted.empty or accepted["label"].nunique() < 2:
+        if (
+            accepted.empty
+            or accepted["label"].nunique() < 2
+            or len(accepted) / len(frame) < minimum_coverage
+        ):
             continue
         candidates.append(
             CalibrationResult(

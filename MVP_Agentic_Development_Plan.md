@@ -7,10 +7,11 @@
 **MVP input:** Recorded online-class webcam/video-call footage
 **Final product goal:** Recorded online-class footage plus real-time analysis from a connected webcam
 **Primary target:** Per-face attentiveness classification  
-**Document status:** Original MVP requirements and acceptance plan, updated to reflect the current
-29-feature implementation. Use `TASK_LEDGER.md` for current task status and `docs/limitations.md`
-for unresolved external validation/deployment gates. Phases below are requirements, not proof that
-each gate has passed.
+**Document status:** Original MVP requirements and acceptance plan. Its 29-feature model references
+predate the current public-data feature audit: runtime still emits 29 features, while the classifier
+uses the 11-feature subset described in `docs/methodology.md`. Use `TASK_LEDGER.md` for current task
+status and `docs/limitations.md` for unresolved external validation/deployment gates. Phases below
+are requirements, not proof that each gate has passed.
 
 ## 1. Document purpose
 

@@ -4,53 +4,72 @@
 
 The current target is online classes analyzed from recorded webcam/video-call footage or a
 connected browser webcam. The app does not integrate directly with conferencing platforms.
-After online-class validation, hybrid classrooms are the next extension and physical classrooms
-follow. Neither is a current validated use case; each needs representative data and separate
-evaluation.
+Hybrid classrooms are a later extension and physical classrooms follow only after separate data
+collection and validation. Neither is currently validated.
 
-## Dataset and split
+## Dataset and evaluation split
 
 Training uses the Mendeley Students Attention Detection Dataset V3 (DOI
-`10.17632/smzggbnkd2.3`, CC BY 4.0), an audited processed-feature CSV rather than raw video. The
-source contains 6,244 rows and 38 columns; one exact duplicate is removed, leaving 6,243 usable
-rows. The label mapping is `0 = Attentive`, `1 = Inattentive`. The dataset has no participant or
-session identifiers, so grouped evaluation is unavailable.
+`10.17632/smzggbnkd2.3`, CC BY 4.0), a processed-feature CSV rather than raw video. It contains
+6,244 records; one exact duplicate is removed, leaving 6,243 rows. The target mapping is
+`0 = Attentive`, `1 = Inattentive`.
 
-Training uses a stratified random 80/20 split (4,994 train, 1,249 holdout; random state 42).
-Imputation is fitted inside the training pipeline with median values and missing indicators. All
-reported classifier metrics are internal processed-feature holdout metrics, not online-class video
-performance.
+The shared deterministic split is stratified and row-wise: 4,370 training rows, 936 validation
+rows, and 937 test rows, using random states 42 and 43. Candidate models are fitted only on the
+training rows. Model selection and confidence-threshold calibration use validation rows. The
+selected model is evaluated once on the untouched test rows and remains fitted on the training
+partition. Median imputation and missing-value indicators are fitted inside each training
+pipeline.
 
-## Feature contract
+The source has no participant/session identifiers. Therefore, the split cannot prevent records
+from the same person or session appearing in multiple partitions, and these processed-feature
+metrics do not establish performance on webcam recordings or unseen participants.
 
-Model A uses the frozen, ordered 29-feature contract in `src/data/feature_contract.py`: 16 face
-presence/count, normalized facial geometry, and pose features; four normalized iris coordinates;
-`gaze_on_screen`; five hand features; and `hand_obj_interaction`, `phone_present`, and `phone_conf`.
-The Mendeley and runtime adapters map to this same schema. Runtime vision uses MediaPipe Face,
-Hand, and Object Detector tasks; OpenCV `solvePnP` supplies runtime pose angles. Missing estimates
-remain missing for the model imputer rather than being made to look like zero.
+## Feature compatibility audit
+
+The runtime extractor retains a 29-column output schema, but the classifier uses only 11 features:
+
+`face_present`, `no_of_face`, `nose_tip_x_rel`, `nose_tip_y_rel`, `mouth_x_rel`,
+`mouth_y_rel`, `nose_mouth_distance_rel`, and the four pupil coordinates.
+
+Both adapters transform the four eye/nose/mouth anchors into the same local coordinate frame:
+x follows the eye line toward image-right, y is perpendicular and oriented toward the nose, and
+distances are scaled by inter-eye distance. Runtime MediaPipe coordinates are converted to frame
+pixels first. The two pupil centers are ordered by local x position. Missing or invalid pupil
+estimates remain `NaN` for pipeline imputation.
+
+Pose, face-box geometry, screen-gaze, hand, interaction, and phone-confidence features remain
+available to runtime behavior but are excluded from classifier inputs because their source and
+runtime definitions or detector outputs are not demonstrably equivalent. Synthetic contract tests
+verify that both adapters apply the same coordinate formula; they do not prove detector-level
+parity or camera-domain performance. See `docs/feature_compatibility.md` for the per-feature
+decisions.
 
 ## Model selection and current metrics
 
-The saved pipeline compares balanced Logistic Regression, Random Forest, and HistGradientBoosting.
-Random Forest is selected by macro-F1, then balanced accuracy. The current saved metrics
-(`reports/metrics/internal_metrics.json`) are:
+The pipeline compares balanced Logistic Regression, Random Forest, and HistGradientBoosting.
+Candidates are ranked by validation macro-F1, then balanced accuracy. The Random Forest is
+selected. A confidence threshold of 0.60 is selected from validation probabilities while
+requiring at least 80% validation coverage. The runtime face-quality threshold is configured
+separately; the processed CSV cannot calibrate it.
 
-| Candidate | Accuracy | Balanced accuracy | Macro-F1 | ROC-AUC | PR-AUC |
-|---|---:|---:|---:|---:|---:|
-| Logistic Regression | 0.8903 | 0.8887 | 0.8897 | 0.9175 | 0.8944 |
-| Random Forest (selected) | 0.9175 | 0.9177 | 0.9174 | 0.9254 | 0.8910 |
-| HistGradientBoosting | 0.9159 | 0.9160 | 0.9158 | 0.9240 | 0.8876 |
+Current results are generated in `reports/metrics/internal_metrics.json`:
 
-The selected model's Brier score is 0.0784 and log loss is 0.3002. The threshold sweep in
-`config/calibration.json` is also calculated on the 1,249-row internal holdout; it is not external
-camera calibration. At the configured confidence threshold 0.60, it reports 0.9220 accuracy,
-0.9219 macro-F1, and 0.9856 coverage.
+| Evaluation | Accuracy | Balanced accuracy | Macro-F1 | Coverage |
+|---|---:|---:|---:|---:|
+| Random Forest validation, default 0.50 decision boundary | 0.8141 | 0.8109 | 0.8116 | 100% |
+| Validation after 0.60 confidence rejection | 0.8553 | 0.8522 | 0.8533 | 81.94% |
+| Locked test, all rows at 0.50 decision boundary | 0.8004 | 0.7992 | 0.7997 | 100% |
+| Locked test, accepted rows at 0.60 | 0.8404 | 0.8390 | 0.8396 | 83.56% |
 
-## Runtime decision and aggregation
+These are internal row-wise processed-feature results, not online-class video metrics. The
+test-set result is reported once after model and threshold selection; it must not be used to
+retune the model or threshold.
 
-The application combines model probability with face quality and behavioral rules for blink state,
-neutral-pose calibration, head pose, gaze, and phone detections. `Uncertain` is a rejection outcome,
-not a trained class. It is not counted as inattentive. Reliable-only rates divide attentive or
-inattentive predictions by accepted predictions; coverage divides accepted predictions by detected
-face observations. The live and offline entry points use shared tracking and prediction behavior.
+## Runtime decisions and limitations
+
+The application combines classifier probability with face quality and behavioral rules for blink
+state, head pose, gaze, and phone detections. `Uncertain` is a rejection outcome, not a trained
+class, and is not counted as inattentive. The classifier's reported score does not validate those
+separate runtime cues. Alerts are not a current feature; results are aggregate trends for instructor
+review.

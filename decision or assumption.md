@@ -4,14 +4,17 @@ This file records decisions made while planning or implementing the MVP. It exis
 
 ## Current supersession notes (2026-12-04)
 
-- The original 16-feature decision in D-006/D-007/D-011 is historical and is superseded by D-012,
-  the current 29-feature contract in `src/data/feature_contract.py`.
-- Phone, hand, iris, and gaze signals are now part of the current contract and runtime extraction;
-  they were correctly excluded only in the earlier baseline design.
+- D-012 records the historical 29-feature classifier decision. The runtime extractor still emits
+  29 fields, but the public-data classifier now uses the 11-feature schema in
+  `MODEL_FEATURE_NAMES`; see D-013 and `docs/feature_compatibility.md`.
+- Pose, screen-gaze, hand, interaction, phone, and face-box features remain available to runtime
+  logic but are excluded from classifier inputs because source/runtime parity is unverified.
 - Temporary face tracks can associate observations across frames within a short processing
   session. They are anonymous, expire, and are not persistent identities or cross-session matches.
-- Current holdout metrics and the threshold sweep are internal Mendeley processed-feature results.
-  They are not local-video validation or final-test results.
+- Candidate selection and confidence calibration use validation rows; the selected model is
+  evaluated on a locked row-wise test split. Neither result establishes unseen-participant or
+  online-class video performance because Mendeley provides no participant/session IDs or raw video.
+- No local participant recordings are used in the public-data branch.
 - The current target is online classes analyzed from webcam/video-call footage. After validating
   this scope, extend to hybrid classrooms and then physical classrooms, with separate representative
   data and validation at each stage.
@@ -124,7 +127,7 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Impact:** If real data is missing, the agent must report the data blocker instead of claiming model success.
 - **Revisit:** Not planned for this project.
 
-## D-011 — Model A upgraded to 16 features (superseded by D-012)
+## D-011 — Model A upgraded to 16 features (superseded by D-012 and D-013)
 
 - **Date:** 2026-11-13
 - **Decision:** The historical Model A used 16 features by adding `head_pitch`, `head_yaw`, and
@@ -135,7 +138,7 @@ This file records decisions made while planning or implementing the MVP. It exis
   when pose estimation fails so the existing median imputer and missing indicators can handle it.
 - **Exclusions:** `face_width_rel`, `face_height_rel`, and `face_area_rel` are excluded because
   Mendeley frame resolution is not confirmed.
-- **Scope:** This was the 16-feature baseline. D-012 records the current 29-feature contract.
+- **Scope:** This was the 16-feature baseline. D-012 recorded the historical 29-feature classifier; D-013 records the current 11-feature model input.
 - **Uncertainty:** `Uncertain` remains a confidence/quality outcome, not a trained third class.
 
 ## D-010 — Live webcam is a separate Streamlit module
@@ -158,19 +161,19 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Evidence/source:** Audit of `attention_detection_dataset_v3.csv`; implementation in `src/data/feature_contract.py` and `data/manifests/feature_contract.json`.
 - **Alternatives considered:** Use all 37 published features; use phone/hand/gaze/pupil features; use raw pixel coordinates.
 - **Reason:** The application can reproduce normalized facial geometry from MediaPipe, but no equivalent runtime modules or reliable coordinate/unit contracts exist for the excluded families.
-- **Impact:** This 16-feature decision was superseded by D-012; the compatibility invariant remains, but the active schema is now 29 features.
+- **Impact:** This 16-feature decision was superseded by D-012 and D-013; 29 features remain in runtime extraction, and 11 enter the current classifier.
 - **Validation status:** Training adapter and runtime adapter schema tests pass.
 - **Revisit condition:** Only if an equivalent extractor is implemented and verified for an excluded family.
 
-## D-008 — Internal split due absent group metadata
+## D-008 — Historical internal split due absent group metadata (superseded by D-013)
 
 - **Date:** 2026-11-13
-- **Decision:** Use a stratified random 80/20 holdout for the current internal processed-feature evaluation, while explicitly not claiming grouped or classroom-video generalization.
+- **Decision:** The historical internal evaluation used a stratified random 80/20 holdout, without claiming grouped or classroom-video generalization.
 - **Evidence/source:** Audit found no participant/session identifier columns in the public V3 CSV.
 - **Alternatives considered:** Fabricate groups; report grouped evaluation; omit all internal evaluation.
 - **Reason:** A real holdout is useful for checking the training pipeline, but invented grouping would be invalid.
-- **Impact:** The report must label these metrics as internal processed-feature metrics and require separate local validation/test recordings.
-- **Validation status:** Metrics and limitation are stored in `reports/metrics/internal_metrics.json` and model metadata.
+- **Impact:** Superseded by D-013's stratified 70/15/15 train/validation/test protocol.
+- **Validation status:** Historical split; current metadata records the active split and its limits.
 - **Revisit condition:** If labelled data with participant/session identifiers becomes available.
 
 ## D-009 — Environment pins follow verified workspace runtime
@@ -184,20 +187,38 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Validation status:** `pytest`, `ruff`, compileall, and Streamlit startup pass in the workspace.
 - **Revisit condition:** When the deployment target or Python version changes.
 
-## D-012 — Option A 29-feature multi-modal contract
+## D-012 — Historical 29-feature classifier contract
 
 - **Date:** 2026-12-03
-- **Decision:** The active model uses exactly the ordered 29 features in
-  `src/data/feature_contract.py` and `data/manifests/feature_contract.json`.
-- **Evidence/source:** Current source adapters, model metadata, internal metrics, and feature
-  contract tests.
+- **Decision:** At the time, the classifier used exactly the ordered 29 features in
+  `src/data/feature_contract.py`.
+- **Evidence/source:** The source adapters, model metadata, internal metrics, and feature-contract
+  tests available on that date.
 - **Reason:** The runtime now implements MediaPipe iris/gaze, hand, and object/phone signals in
   addition to face geometry and pose.
-- **Impact:** Training and runtime adapters, model artifact/metadata, and tests must remain aligned.
-  Raw pixel coordinates and unaligned categorical source fields remain excluded.
-- **Validation status:** 46 automated tests passed locally on 2026-12-03. External video feature
-  parity and generalization are not established.
-- **Revisit condition:** Only through a reviewed schema change with retraining and parity tests.
+- **Impact:** Superseded for classifier inputs by D-013. The 29-feature runtime extraction schema
+  remains active.
+- **Validation status:** Historical decision; not current classifier configuration.
+- **Revisit condition:** Not applicable; see D-013.
+
+## D-013 — Public-data classifier schema and independent evaluation
+
+- **Date:** 2026-12-04
+- **Decision:** Train on the 11-feature model subset after applying a shared eye-centered
+  transformation in the Mendeley and runtime adapters. Split public rows into stratified
+  70/15/15 train, validation, and test partitions. Select candidates and calibrate confidence on
+  validation only; report the selected model once on the untouched test partition.
+- **Evidence/source:** `src/data/feature_contract.py`, `src/ml/training.py`,
+  `scripts/calibrate_model_thresholds.py`, focused tests, and generated model metadata.
+- **Reason:** The processed public dataset has no video or participant IDs, and several source
+  signals do not have verified runtime equivalents. Conservative feature selection limits
+  unsupported training-serving claims.
+- **Impact:** Runtime still extracts 29 fields, but only 11 enter the classifier. Public-data
+  metrics are row-wise processed-feature results and do not establish camera-domain performance.
+- **Validation status:** 50 tests pass; Ruff and compileall pass. Camera-domain validation remains
+  open and no local participant footage is used.
+- **Revisit condition:** When consented data with session/participant IDs and matching runtime
+  feature extraction is available for grouped validation.
 
 ## Template for new entries
 

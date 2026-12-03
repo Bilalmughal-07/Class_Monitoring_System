@@ -27,7 +27,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only before dependen
 from src.analytics.aggregator import PREDICTIONS
 from src.analytics.tracking import FaceTracker
 from src.config import Settings
-from src.data.feature_contract import FEATURE_NAMES
+from src.data.feature_contract import MODEL_FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
 from src.vision.feature_extractor import extract_frame_features
 from src.vision.landmarker import (
@@ -264,9 +264,9 @@ class LiveRecordingState:
 
 
 def _attentive_probability(model: Any, features: dict[str, float]) -> float:
-    """Return P(Attentive) using the frozen feature contract."""
+    """Return P(Attentive) using the model feature schema."""
 
-    frame = pd.DataFrame([features], columns=FEATURE_NAMES)
+    frame = pd.DataFrame([features], columns=MODEL_FEATURE_NAMES)
     probabilities = model.predict_proba(frame)[0]
     classes = list(getattr(model, "classes_", []))
     if not classes and hasattr(model, "named_steps"):
@@ -339,10 +339,10 @@ class LiveCameraProcessor(VideoProcessorBase):
         model_feature_names = tuple(
             str(name) for name in getattr(self.model, "feature_names_in_", ())
         )
-        if model_feature_names and model_feature_names != FEATURE_NAMES:
+        if model_feature_names and model_feature_names != MODEL_FEATURE_NAMES:
             raise ValueError(
-                "Loaded model feature schema does not match the runtime contract. "
-                f"Expected {FEATURE_NAMES}, received {model_feature_names}"
+                "Loaded model feature schema does not match the runtime model schema. "
+                f"Expected {MODEL_FEATURE_NAMES}, received {model_feature_names}"
             )
         self.landmarker = FaceLandmarkerRunner(
             landmarker_path,
@@ -436,17 +436,17 @@ class LiveCameraProcessor(VideoProcessorBase):
             features = observation.get("features")
             if features is None:
                 continue
-            missing = [name for name in FEATURE_NAMES if name not in features]
+            missing = [name for name in MODEL_FEATURE_NAMES if name not in features]
             if missing:
                 raise ValueError(
                     "Runtime feature schema is missing required columns: "
-                    f"{missing}. Expected exactly {FEATURE_NAMES}"
+                    f"{missing}. Expected exactly {MODEL_FEATURE_NAMES}"
                 )
 
             t_id = int(observation.get("temporary_face_index", 0))
             calibrated = self.tracker.get_calibrated_features(features, t_id)
-            rows.append([calibrated[name] for name in FEATURE_NAMES])
-        return pd.DataFrame(rows, columns=FEATURE_NAMES)
+            rows.append([calibrated[name] for name in MODEL_FEATURE_NAMES])
+        return pd.DataFrame(rows, columns=MODEL_FEATURE_NAMES)
 
     def _run_inference(self, image: Any, timestamp_ms: int, started_at: float) -> None:
         inference_image = _resize_for_inference(image, self.settings.live.display_width)

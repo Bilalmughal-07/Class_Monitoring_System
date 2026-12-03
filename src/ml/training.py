@@ -29,16 +29,15 @@ from sklearn.metrics import (
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
-from src.data.feature_contract import FEATURE_NAMES, TARGET_COLUMN, adapt_mendeley_features
+from src.data.feature_contract import (
+    FEATURE_NAMES,
+    MODEL_FEATURE_NAMES,
+    TARGET_COLUMN,
+    adapt_mendeley_features,
+)
+from src.ml.calibrate import calibrate_thresholds
 
 LABEL_NAMES = {0: "Attentive", 1: "Inattentive"}
-HEAD_POSE_EXTRACTION_NOTE = (
-    "Mendeley head-pose columns are dataset-provided features. Runtime head pose is calculated "
-    "using the project's OpenCV solvePnP implementation. Degree units and feature ordering are "
-    "aligned, but exact numerical parity must be validated on local data."
-)
-
-
 def _package_versions() -> dict[str, str]:
     packages = [
         "numpy",
@@ -89,6 +88,32 @@ def _metrics(y_true: pd.Series, y_pred: Any, probabilities: Any) -> dict[str, An
     }
 
 
+def stratified_train_validation_test_split(
+    features: pd.DataFrame,
+    target: pd.Series,
+    *,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame, pd.Series, pd.DataFrame, pd.Series]:
+    """Create reproducible 70/15/15 row-wise partitions for public processed data."""
+    holdout_fraction = 0.30
+    test_fraction_of_holdout = 0.5
+    x_train, x_holdout, y_train, y_holdout = train_test_split(
+        features,
+        target,
+        test_size=holdout_fraction,
+        stratify=target,
+        random_state=random_state,
+    )
+    x_validation, x_test, y_validation, y_test = train_test_split(
+        x_holdout,
+        y_holdout,
+        test_size=test_fraction_of_holdout,
+        stratify=y_holdout,
+        random_state=random_state + 1,
+    )
+    return x_train, y_train, x_validation, y_validation, x_test, y_test
+
+
 def train_and_save(
     input_path: str | Path,
     *,
@@ -97,28 +122,31 @@ def train_and_save(
     metrics_path: str | Path = "reports/metrics/internal_metrics.json",
     random_state: int = 42,
 ) -> dict[str, Any]:
-    """Train candidate models and save the best real-data pipeline."""
+    """Select on validation data and report final metrics on the untouched test split."""
 
     raw_input = pd.read_csv(input_path)
     raw_rows = int(len(raw_input))
     duplicate_rows_removed = int(raw_input.duplicated().sum())
     raw = raw_input.drop_duplicates().reset_index(drop=True)
-    features = adapt_mendeley_features(raw)
+    features = adapt_mendeley_features(raw).loc[:, MODEL_FEATURE_NAMES]
     target = pd.to_numeric(raw[TARGET_COLUMN], errors="coerce")
     if target.isna().any():
         raise ValueError(f"Training input contains missing or non-numeric {TARGET_COLUMN} values")
     target = target.astype(int)
     if not set(target.unique()).issubset(set(LABEL_NAMES)):
         raise ValueError(f"Unexpected target values: {sorted(target.unique())}")
-    if len(FEATURE_NAMES) != 29:
-        raise ValueError(f"Option A model requires 29 features, received {len(FEATURE_NAMES)}")
+    if not MODEL_FEATURE_NAMES:
+        raise ValueError("The model feature schema must not be empty")
 
-    x_train, x_test, y_train, y_test = train_test_split(
-        features,
-        target,
-        test_size=0.2,
-        stratify=target,
-        random_state=random_state,
+    (
+        x_train,
+        y_train,
+        x_validation,
+        y_validation,
+        x_test,
+        y_test,
+    ) = stratified_train_validation_test_split(
+        features, target, random_state=random_state
     )
     candidates = {
         "logistic_regression": _pipeline(
@@ -149,9 +177,9 @@ def train_and_save(
     fitted: dict[str, Pipeline] = {}
     for name, pipeline in candidates.items():
         pipeline.fit(x_train, y_train)
-        prediction = pipeline.predict(x_test)
-        probability = pipeline.predict_proba(x_test)
-        evaluations[name] = _metrics(y_test, prediction, probability)
+        prediction = pipeline.predict(x_validation)
+        probability = pipeline.predict_proba(x_validation)
+        evaluations[name] = _metrics(y_validation, prediction, probability)
         fitted[name] = pipeline
 
     best_name = max(
@@ -166,6 +194,59 @@ def train_and_save(
     metrics_file.parent.mkdir(parents=True, exist_ok=True)
 
     selected_pipeline = fitted[best_name]
+    validation_probabilities = selected_pipeline.predict_proba(x_validation)
+    classes = list(selected_pipeline.classes_)
+    attentive_probability = validation_probabilities[:, classes.index(0)]
+    calibration_records = pd.DataFrame(
+        {
+            "attentive_probability": attentive_probability,
+            "quality_score": 1.0,
+            "label": y_validation.to_numpy(),
+        }
+    )
+    calibration = calibrate_thresholds(
+        calibration_records,
+        quality_grid=(0.0,),
+    ).as_dict()
+    confidence_threshold = float(calibration["confidence_threshold"])
+
+    test_probabilities = selected_pipeline.predict_proba(x_test)
+    test_attentive_probability = test_probabilities[:, classes.index(0)]
+    test_confidence = pd.Series(
+        [
+            max(float(probability), 1.0 - float(probability))
+            for probability in test_attentive_probability
+        ],
+        index=y_test.index,
+    )
+    accepted = test_confidence >= confidence_threshold
+    accepted_y = y_test.loc[accepted]
+    accepted_probabilities = test_probabilities[accepted.to_numpy()]
+    accepted_predictions = (test_attentive_probability[accepted.to_numpy()] < 0.5).astype(
+        int
+    )
+    if accepted_y.empty or accepted_y.nunique() < 2:
+        raise ValueError(
+            "The validation-calibrated confidence threshold did not retain both classes "
+            "in the untouched test split"
+        )
+    test_metrics = {
+        "all_rows": _metrics(
+            y_test,
+            (test_attentive_probability < 0.5).astype(int),
+            test_probabilities,
+        ),
+        "accepted_metrics": _metrics(
+            accepted_y,
+            accepted_predictions,
+            accepted_probabilities,
+        ),
+        "confidence_threshold": confidence_threshold,
+        "accepted_rows": int(accepted.sum()),
+        "total_rows": int(len(y_test)),
+        "coverage": float(accepted.mean()),
+    }
+
     sample_probabilities = selected_pipeline.predict_proba(features.iloc[:1])
     if sample_probabilities.shape[1] != 2:
         raise ValueError("Selected model did not produce two class probabilities")
@@ -188,8 +269,9 @@ def train_and_save(
         "source_dataset": "Mendeley Students Attention Detection Dataset V3",
         "target_column": TARGET_COLUMN,
         "target_mapping": {str(key): value for key, value in LABEL_NAMES.items()},
-        "feature_names": list(FEATURE_NAMES),
-        "feature_count": len(FEATURE_NAMES),
+        "feature_names": list(MODEL_FEATURE_NAMES),
+        "feature_count": len(MODEL_FEATURE_NAMES),
+        "runtime_feature_names": list(FEATURE_NAMES),
         "selected_model": best_name,
         "library_versions": _package_versions(),
         "raw_rows": raw_rows,
@@ -203,29 +285,43 @@ def train_and_save(
             str(key): int(value) for key, value in target.value_counts().sort_index().items()
         },
         "split": {
-            "type": "stratified_random_holdout",
-            "test_size": 0.2,
+            "type": "stratified_random_train_validation_test",
+            "train_fraction": 0.70,
+            "validation_fraction": 0.15,
+            "test_fraction": 0.15,
             "random_state": random_state,
+            "validation_random_state": random_state + 1,
             "group_metadata_available": False,
             "train_rows": int(len(x_train)),
+            "validation_rows": int(len(x_validation)),
             "test_rows": int(len(x_test)),
         },
-        "head_pose_extraction_note": HEAD_POSE_EXTRACTION_NOTE,
+        "confidence_calibration": {
+            **calibration,
+            "calibrated_on": "validation_split",
+            "quality_threshold_calibrated": False,
+            "minimum_validation_coverage": 0.80,
+        },
         "limitations": [
             "The public CSV has no participant/session identifiers, so grouped evaluation "
             "is unavailable.",
             "Metrics are internal processed-feature metrics, not classroom-video "
             "generalization metrics.",
-            "The feature contract aligns face geometry, pose angles, iris pupils, screen gaze, "
-            "hand presence/interaction, and phone cues across Mendeley and MediaPipe; raw pixel "
-            "frame locations and categorical labels remain excluded.",
-            HEAD_POSE_EXTRACTION_NOTE,
+            "The classifier uses only face presence/count and eye-centered nose, mouth, "
+            "and iris geometry. Pose, screen-gaze, hand, interaction, phone, and face-box "
+            "signals are excluded because source/runtime parity is unverified.",
+            "Landmark normalization is shared by the public-data and runtime adapters, but "
+            "detector-level differences and camera-domain generalization remain unvalidated.",
+            "The runtime face-quality threshold is not calibrated from the processed CSV.",
         ],
     }
     metrics = {
         "metadata": metadata,
         "candidates": evaluations,
         "selected_model": best_name,
+        "validation": evaluations[best_name],
+        "test": test_metrics,
+        "confidence_calibration": metadata["confidence_calibration"],
     }
     atomic_json_write(metadata_file, metadata)
     atomic_json_write(metrics_file, metrics)

@@ -16,11 +16,11 @@ def _model_matches_contract(model_path: Path) -> bool:
     try:
         import joblib
 
-        from src.data.feature_contract import FEATURE_NAMES
+        from src.data.feature_contract import MODEL_FEATURE_NAMES
 
         pipeline = joblib.load(model_path)
         names = tuple(str(name) for name in getattr(pipeline, "feature_names_in_", ()))
-        return names == FEATURE_NAMES
+        return names == MODEL_FEATURE_NAMES
     except Exception:
         return False
 
@@ -77,7 +77,7 @@ def ensure_system_assets(
                 status_callback("Downloading Mendeley attention dataset V3...")
             download("dataset", force=False)
         if status_callback:
-            status_callback("Training multi-modal Random Forest attentiveness pipeline...")
+            status_callback("Training public-data attentiveness classifier...")
         train_and_save(
             dataset_path,
             model_path=model_path,

@@ -22,7 +22,7 @@ Keep one row per face and labeled timestamp/window. Include timestamp, temporary
 ground-truth class, and a short observable-behavior note. Do not include names or attempt to infer
 identity. Keep the mapping between video and labels local and access-controlled.
 
-The current workspace contains `data/raw/online_validation_labels.csv`, which covers timestamps
-from 0 to 5,900 ms for two temporary face indexes. Treat it as a short staged sample, not as the
-required independent validation/final-test set. The current threshold sweep was produced from the
-Mendeley holdout, not from this local annotation file.
+No participant-recorded footage or labels are used for the current public-data baseline. When
+consented recordings become available, use this protocol to prepare an independent validation set
+and a separately frozen final-test set. The current confidence threshold is calibrated on the
+public Mendeley validation partition, not on camera footage.
