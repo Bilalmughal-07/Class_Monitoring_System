@@ -183,6 +183,27 @@ def render_live_summary() -> None:
     columns[4].metric("Uncertain", uncertain)
     coverage = f"{snapshot.coverage:.1f}%" if snapshot.coverage is not None else "N/A"
     st.metric("Prediction coverage", coverage)
+    diagnostic_columns = st.columns(2)
+    mean_sharpness = (
+        f"{snapshot.mean_face_sharpness:.1f}"
+        if snapshot.mean_face_sharpness is not None
+        else "N/A"
+    )
+    low_sharpness = (
+        f"{snapshot.low_sharpness_percentage:.1f}%"
+        if snapshot.low_sharpness_percentage is not None
+        else "N/A"
+    )
+    diagnostic_columns[0].metric(
+        "Mean face sharpness (raw)",
+        mean_sharpness,
+        help=f"{snapshot.sharpness_samples} samples",
+    )
+    diagnostic_columns[1].metric("Low-sharpness rejections", low_sharpness)
+    st.caption(
+        "Raw sharpness depends on face crop scale and video encoding; compare results at similar "
+        "face sizes and resolutions."
+    )
 
     if recording.error:
         st.error(recording.error)

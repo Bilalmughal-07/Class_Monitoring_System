@@ -401,7 +401,7 @@ Class_Monitoring_System/
 │       └── quality.py                  # Face bounding box, blur, and landmark quality scoring
 │   ├── bootstrap.py                    # Verified asset/model bootstrap for app startup
 │   └── config.py                       # Runtime configuration loader and validation
-├── tests/                              # Automated pytest suite (50 tests pass in this workspace)
+├── tests/                              # Automated pytest suite (52 tests pass in this workspace)
 ├── app.py                              # Main Streamlit web application entrypoint
 ├── AI_Project_Statement.md             # Official FAST-NUCES semester project statement
 ├── Rubrics_SoftwareCategory.md         # Official 135-mark evaluation rubric

@@ -10,13 +10,14 @@ python -m ruff check .
 python -m compileall -q app.py pages src scripts tests
 ```
 
-The current suite contains 50 tests. It covers configuration/privacy rules, uncertainty and
+The current suite contains 52 tests. It covers configuration/privacy rules, uncertainty and
 aggregation, the 29-feature runtime schema, 11-feature classifier schema, shared synthetic
-coordinate transformation, missing-value handling, feature extraction and multi-face hand/phone
-association, head pose, quality/blur rejection, tracking and behavioral calibration, independent
-model splits/calibration, bootstrap schema checks, live-camera processing/recording, and offline
-video processing. Verified in this workspace with `.\.venv\Scripts\python.exe -m pytest -q`:
-`50 passed`.
+coordinate transformation, missing-value handling, feature extraction and low-sharpness diagnostics,
+multi-face hand/phone association, head pose, quality/blur rejection, tracking and behavioral
+calibration, independent model splits/calibration, bootstrap schema checks, live-camera
+processing/recording, and offline video processing. Verified in this workspace with
+`.\.venv\Scripts\python.exe -m pytest -q`:
+`52 passed`.
 
 ## Required manual checks before final MVP claim
 

@@ -215,7 +215,7 @@ This file records decisions made while planning or implementing the MVP. It exis
   unsupported training-serving claims.
 - **Impact:** Runtime still extracts 29 fields, but only 11 enter the classifier. Public-data
   metrics are row-wise processed-feature results and do not establish camera-domain performance.
-- **Validation status:** 50 tests pass; Ruff and compileall pass. Camera-domain validation remains
+- **Validation status:** 52 tests pass; Ruff and compileall pass. Camera-domain validation remains
   open and no local participant footage is used.
 - **Revisit condition:** When consented data with session/participant IDs and matching runtime
   feature extraction is available for grouped validation.

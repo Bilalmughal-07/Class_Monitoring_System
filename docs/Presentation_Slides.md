@@ -158,7 +158,7 @@ validation. The project has not verified a public Streamlit deployment.
 ---
 
 ### Slide 14: Testing, Reliability & Verification
-- **Automated Testing Suite (50 tests passed in this workspace):**
+- **Automated Testing Suite (52 tests passed in this workspace):**
   - `test_behavioral_calibration.py` (16 tests): Blink state machine, drowsiness, cell-phone override, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
   - `test_feature_contract.py`: Strict runtime schema ordering, 11-feature model parity, shared coordinate transform, and missing pupil handling.
   - `test_feature_extractor.py` (3 tests): Head pose emission and multi-face spatial hand/phone assignment.

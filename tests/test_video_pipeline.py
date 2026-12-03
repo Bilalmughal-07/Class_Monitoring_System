@@ -64,6 +64,7 @@ def test_blank_video_completes_with_no_predictions(tmp_path: Path):
         "confidence",
         "prediction",
         "quality_score",
+        "sharpness",
         "quality_reason",
         "uncertain_reason",
         "included_in_aggregate",

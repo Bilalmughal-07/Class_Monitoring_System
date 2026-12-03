@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from threading import Event, RLock, Thread, current_thread
 from time import monotonic
@@ -51,6 +52,9 @@ class LiveSnapshot:
     attentive_percentage: float | None
     inattentive_percentage: float | None
     uncertain_percentage: float | None
+    mean_face_sharpness: float | None
+    sharpness_samples: int
+    low_sharpness_percentage: float | None
     incoming_fps: float | None
     inference_fps: float | None
     average_latency_ms: float | None
@@ -79,6 +83,9 @@ class LiveStats:
         self._dropped_frames = 0
         self._total_latency_ms = 0.0
         self._latency_samples = 0
+        self._sharpness_total = 0.0
+        self._sharpness_samples = 0
+        self._low_sharpness_faces = 0
         self._started_at = monotonic()
         self._last_inference_at: float | None = None
         self._error: str | None = None
@@ -93,6 +100,9 @@ class LiveStats:
             self._dropped_frames = 0
             self._total_latency_ms = 0.0
             self._latency_samples = 0
+            self._sharpness_total = 0.0
+            self._sharpness_samples = 0
+            self._low_sharpness_faces = 0
             self._started_at = monotonic()
             self._last_inference_at = None
             self._error = None
@@ -119,15 +129,26 @@ class LiveStats:
         detected_faces: int,
         predictions: list[str],
         latency_ms: float,
+        *,
+        sharpness_values: list[float | None] | None = None,
+        low_sharpness_faces: int = 0,
     ) -> None:
         if any(prediction not in PREDICTIONS for prediction in predictions):
             raise ValueError("Live statistics received an unsupported prediction class")
+        observed_sharpness = [
+            float(value)
+            for value in (sharpness_values or [])
+            if value is not None and isfinite(float(value))
+        ]
         with self._lock:
             self._frames_processed += 1
             self._detected_faces += int(detected_faces)
             self._counts.update(predictions)
             self._total_latency_ms += max(0.0, float(latency_ms))
             self._latency_samples += 1
+            self._sharpness_total += sum(observed_sharpness)
+            self._sharpness_samples += len(observed_sharpness)
+            self._low_sharpness_faces += max(0, int(low_sharpness_faces))
             self._last_inference_at = monotonic()
 
     def record_frame(self, detected_faces: int, predictions: list[str]) -> None:
@@ -160,6 +181,17 @@ class LiveStats:
                 attentive_percentage=100 * attentive / detected if detected else None,
                 inattentive_percentage=100 * inattentive / detected if detected else None,
                 uncertain_percentage=100 * uncertain / detected if detected else None,
+                mean_face_sharpness=(
+                    self._sharpness_total / self._sharpness_samples
+                    if self._sharpness_samples
+                    else None
+                ),
+                sharpness_samples=self._sharpness_samples,
+                low_sharpness_percentage=(
+                    100 * self._low_sharpness_faces / self._detected_faces
+                    if self._detected_faces
+                    else None
+                ),
                 incoming_fps=self._frames_received / elapsed,
                 inference_fps=self._frames_processed / elapsed,
                 average_latency_ms=(
@@ -539,6 +571,11 @@ class LiveCameraProcessor(VideoProcessorBase):
             len(observations),
             predictions,
             latency_ms=(self.last_inference_completed - started_at) * 1000,
+            sharpness_values=[observation.get("sharpness") for observation in observations],
+            low_sharpness_faces=sum(
+                observation.get("quality_reason") == "face_motion_blurred"
+                for observation in observations
+            ),
         )
 
     def recv(self, frame: Any) -> Any:

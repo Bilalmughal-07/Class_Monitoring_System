@@ -126,6 +126,9 @@ The app accepts MP4, AVI, MOV, and MKV uploads, displays video metadata and prog
 Results, Timeline, Model Evaluation, and Limitations views. Results include the annotated video or
 preview fallback, separate all-observation percentages and reliable-only rates, coverage, per-face
 tables, and downloads for the generated artifacts.
+The uploaded-video predictions CSV includes raw face-crop sharpness values; the Live Camera summary
+shows mean sharpness and the percentage rejected by the low-sharpness gate. Compare these readings
+only at similar face sizes and resolutions because raw sharpness depends on crop scale and encoding.
 
 The **Live Camera** page keeps the camera output responsive by targeting a configurable 30 FPS
 inference rate, resizing inference frames to 640 pixels, using a one-frame latest-only worker, and
