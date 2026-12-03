@@ -51,7 +51,7 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q1: "Where does your training data come from, and how did you prevent data leakage?"
 - **Answer:** 
-  "Our model is trained on the peer-reviewed **Mendeley Students Attention Detection Dataset V3** (DOI: `10.17632/smzggbnkd2.3`, CC BY 4.0), comprising 6,244 real webcam instances from online learning sessions. 
+  "Our model is trained on the published **Mendeley Students Attention Detection Dataset V3** (DOI: `10.17632/smzggbnkd2.3`, CC BY 4.0), containing 6,244 processed feature rows associated with online-learning data. It is not a raw-video collection available to this project.
   To prevent data leakage, we performed a stratified 80/20 train/test split **before** applying any data transformations. Our missing-value imputer (`SimpleImputer(strategy='median', add_indicator=True)`) is fitted strictly on the training partition (`X_train`) and only transforms the holdout test set (`X_test`). Imputation parameters are never learned on the full dataset."
 
 #### Q2: "What is your Frozen 29-Feature Contract and why are raw pixel dimensions excluded?"
@@ -70,7 +70,7 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q1: "Why did you select Random Forest over Logistic Regression or Gradient Boosting?"
 - **Answer:**
-  "We benchmarked Logistic Regression, Random Forest, and HistGradientBoosting on the exact same 29-feature holdout partition. Logistic Regression achieved 89.03% Accuracy (0.8897 Macro-F1), HistGradientBoosting achieved 91.59% (0.9158 Macro-F1), and our balanced Random Forest reached **91.75% Accuracy, 0.9174 Macro-F1, and 0.9254 ROC-AUC** (upgraded from 79.26% on the earlier 16-feature contract). Random Forest cleanly captures non-linear interactions across pose, gaze, hands, and phone cues with lower Log Loss (0.3002 vs 0.3284) and sub-millisecond CPU inference without GPU dependencies."
+  "We benchmarked Logistic Regression, Random Forest, and HistGradientBoosting on the same 29-feature internal holdout. Logistic Regression achieved 89.03% accuracy (0.8897 macro-F1), HistGradientBoosting achieved 91.59% (0.9158 macro-F1), and Random Forest reached **91.75% accuracy, 0.9174 macro-F1, and 0.9254 ROC-AUC**. Random Forest had the lowest log loss (0.3002 vs. 0.3284 for HistGradientBoosting). These are processed-feature metrics, not local classroom-video performance."
 
 #### Q2: "What hyperparameters govern your Random Forest model?"
 - **Answer:**
@@ -81,8 +81,8 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q3: "Explain your Brier Score and how you calibrated the rejection threshold."
 - **Answer:**
-  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Option A Random Forest achieved a Brier score of **0.0784** (cut by over 50% from 0.1583 on the 16-feature model, and down from 0.0940 for Logistic Regression), showing sharp, well-calibrated probabilities. 
-  In `config/calibration.json`, we ran a grid search sweeping confidence rejection thresholds. At the configured default of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, our model reaches **92.20% Accuracy and 0.9219 Macro-F1 while retaining 98.56% of classroom observations** (and 92.69% Accuracy / 89.75% Coverage at $C_{\text{th}} = 0.80$). Ambiguous low-confidence frames are routed to `Uncertain` rather than falsely penalizing students."
+  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Option A Random Forest achieved a Brier score of **0.0784** and log loss of 0.3002 on the internal holdout. These metrics do not establish calibration on local classroom video.
+  In `config/calibration.json`, a confidence-threshold sweep uses the 1,249-row Mendeley internal holdout. At the configured default of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, it reports **92.20% accuracy, 0.9219 macro-F1, and 98.56% holdout coverage** (and 92.69% accuracy / 89.75% coverage at $C_{\text{th}} = 0.80$). This is not local classroom-video validation."
 
 ---
 
@@ -97,13 +97,13 @@ The viva evaluates individual algorithmic and implementation understanding acros
 #### Q2: "How does your system distinguish between a natural blink and a sleeping student?"
 - **Answer:**
   "Single-frame Eye Aspect Ratio ($\text{EAR} < 0.15$) falsely flags natural blinks as inattention. In `src/analytics/tracking.py`, our `FaceTracker` implements a temporal blink state machine:
-  - A natural human blink lasts **100 to 400 milliseconds**. When $t_{\text{closed}} < 450\,\text{ms}$, the system preserves the previous attentive state with 0 penalty.
+  - When $t_{\text{closed}} < 450\,\text{ms}$ and the previous class is `Attentive` or `Inattentive`, the system preserves that class at 0.80 confidence; it does not literally leave confidence unchanged.
   - If eye closure persists for **$t_{\text{closed}} \ge 1200\,\text{ms}$ (1.2 seconds)**, the state machine triggers a deterministic override to `Inattentive` ($0.95$ confidence) with reason `'Eyes closed / drowsiness (sustained)'`."
 
 #### Q3: "What domain shift did you discover between Mendeley training and real-world 3D pose, and how did you resolve it?"
 - **Answer:**
   "We discovered that Mendeley's raw `head_pitch` and `head_yaw` columns were small displacement ratios ($[-0.076, +0.074]$), which converted to only $[-4.3^\circ, +4.2^\circ]$. However, runtime `solvePnP` produces true physical Euler angles spanning $[-35^\circ, +35^\circ]$. Real head turns landed in unseen tails of the decision trees, causing inverted predictions.
-  We resolved this by building **Adaptive Neutral Pose Calibration** in `FaceTracker`: during the first 20 front-facing observations of a track, we compute running medians ($\Delta\text{yaw} = \text{yaw}_t - \text{median}(\text{yaw}_{\text{baseline}})$) and scale `eye_distance_rel` ($0.425 / \text{baseline\_eye\_dist}$). This eliminates individual anatomical variation and laptop camera tilt biases."
+  We implemented **Adaptive Neutral Pose Calibration** in `FaceTracker`: it collects up to 20 qualifying front-facing observations and sets its median baseline after at least 5 samples. It subtracts baseline pose and scales `eye_distance_rel` ($0.425 / \text{baseline\_eye\_dist}$). This is a mitigation; external behavior has not yet been validated."
 
 ---
 
@@ -156,7 +156,7 @@ The examiner will ask you to make a live change to the running code. Practice th
 
 ### Drill 1: Change the Confidence Threshold in Settings
 - **Task:** "Increase the system confidence threshold from 0.60 to 0.75."
-- **File:** `config/settings.yaml` (Line 6)
+- **File:** `config/settings.yaml`
 - **Edit:**
   ```yaml
   runtime:
@@ -168,7 +168,7 @@ The examiner will ask you to make a live change to the running code. Practice th
 
 ### Drill 2: Modify Overlay Box Color for Inattentive Students
 - **Task:** "Change the live annotation color for Inattentive from Red to Orange or Yellow."
-- **File:** `src/live_camera/processor.py` (Line 295) and `src/pipeline/video_processor.py` (Line 120)
+- **File:** `src/live_camera/processor.py` and `src/pipeline/video_processor.py`
 - **Edit:**
   ```python
   # In _color() / color mapping dictionary:
@@ -180,7 +180,7 @@ The examiner will ask you to make a live change to the running code. Practice th
 
 ### Drill 3: Add a Custom Metric to the Streamlit Live Dashboard
 - **Task:** "Display the total number of frames received on the live dashboard."
-- **File:** `pages/2_Live_Camera.py` (Line 122 in `render_live_summary`)
+- **File:** `pages/2_Live_Camera.py` (`render_live_summary`)
 - **Edit:**
   ```python
   performance_columns = st.columns(6) # Increase columns from 5 to 6

@@ -1,28 +1,50 @@
 # Implementation Task Ledger
 
+**Status snapshot:** 2026-12-03. The current model contract has 29 features; the local automated
+suite passes 46 tests. Internal holdout metrics must not be presented as classroom-video results.
+The short local labeled clip is not sufficient for external acceptance. Refer to
+`docs/limitations.md` for the validation/deployment boundaries. Older verification entries below
+are retained as history and are not the current status.
+
 | ID | Phase | Task | Status | Evidence | Next action |
 |---|---|---|---|---|---|
 | P0-001 | 0 | Create repository structure and control files | Complete | `README.md`, `requirements.txt`, `pyproject.toml`, config, ignore rules, and package layout | Maintain as later phases add artifacts |
 | P0-002 | 0 | Create runnable Streamlit shell | Complete | `python -m streamlit run app.py` starts successfully | Keep UI claims aligned with artifacts |
 | P0-003 | 0 | Add privacy-safe prediction and aggregation contracts | Complete | Unit-tested `src/ml/predict.py` and `src/analytics/aggregator.py` | Reuse in offline and Streamlit inference |
 | P1-001 | 1 | Acquire and audit official Mendeley CSV data | Complete | V3 CSV, `scripts/audit_dataset.py`, `data/manifests/mendeley_audit.json` | Preserve audit citation and source hash |
-| P2-001 | 2 | Freeze compatible feature contract | Complete | `src/data/feature_contract.py`; exact 16-feature contract with pitch/yaw/roll | Validate against runtime landmarks |
-| P3-001 | 3 | Implement MediaPipe/OpenCV extractor | Complete | Landmarker wrapper, quality gate, normalized contract, degree-valued solvePnP pitch/yaw/roll, NaN failure handling, task asset | Validate on consented classroom video |
-| P4-001 | 4 | Train and save real classifier | Complete | Retrained 16-feature joblib pipeline, versioned metadata, internal metrics; Random Forest selected | Calibrate on labelled local validation footage |
-| P5-001 | 5 | Local validation and uncertainty calibration | Blocked on labelled local footage | Supplied clip has no ground-truth annotations; no calibration claim made | Obtain separate validation and final-test footage |
-| P6-001 | 6 | Build offline video inference | Complete on supplied real MP4 | `reports/runs/sample_video/` contains full-duration annotated MP4, preview PNG, face-level CSV, window summary CSV, per-face CSV, summary JSON, and manifest; default run processed 105 frames and detected 11 face observations | Preserve artifact and repeat on labelled final-test clip |
-| P7-001 | 7 | Connect Streamlit to real inference | Verified in code and AppTest; real UI path previously verified on supplied MP4 | Upload metadata/progress, Results summary, timeline charts, per-face table, privacy warning, and downloads for all required artifacts | Re-run browser flow after hot reload if manual UI evidence is needed |
-| P7-002 | 7 | Add separate live webcam analyzer | Implemented `src/live_camera/processor.py`, `pages/2_Live_Camera.py`, shared 16-feature model/contract, anonymous temporary tracking, live confidence/uncertainty summary | Run a real webcam smoke test when a camera-enabled browser session is available |
-| P7-003 | 7 | Multi-modal attention logic & pipeline parity | Complete | `src/analytics/tracking.py`, updated `predict.py` with temporal blink state machine and continuous transitions, 2D iris gaze in `feature_extractor.py`, Laplacian sharpness check in `quality.py`, unified `video_processor.py` and `live_camera/processor.py`; 43 pytest unit tests pass | Deploy to cloud & record validation clip |
+| P2-001 | 2 | Freeze compatible feature contract | Complete | `src/data/feature_contract.py`; exact ordered 29-feature contract | Preserve training/runtime parity |
+| P3-001 | 3 | Implement multi-modal MediaPipe/OpenCV extraction | Complete in code | Face, hand, object, iris/gaze, pose, quality, and association modules | Validate on a longer consented recording |
+| P4-001 | 4 | Train and save real classifier | Complete | 29-feature Random Forest pipeline, metadata, internal metrics; 91.75% accuracy and 0.9174 macro-F1 on holdout | Keep internal and external results separate |
+| P5-001 | 5 | Validate and calibrate on local footage | In progress / not accepted | Local video and labels exist; labels cover 0–5,900 ms; no local run output found | Collect and annotate longer independent validation/test clips |
+| P6-001 | 6 | Build offline video inference | Implemented; prior smoke evidence is historical | CLI and processor generate annotated video, prediction CSV, window/per-face summaries, JSON summary, preview, and manifest; no current run output is present under `reports/runs/` | Re-run and retain a sample manifest, then repeat on labeled footage |
+| P7-001 | 7 | Connect Streamlit to real inference | Implemented in code; previous UI smoke evidence is historical | Upload metadata/progress, Results summary, timeline charts, per-face table, privacy warning, evaluation view, and artifact downloads | Re-run the UI flow in the current environment |
+| P7-002 | 7 | Add separate live webcam analyzer | Implemented in code | `src/live_camera/processor.py`, `pages/2_Live_Camera.py`, shared 29-feature model, temporary tracking, performance counters, optional recording | Run browser/camera and hosted-network smoke tests |
+| P7-003 | 7 | Add behavioral logic and pipeline parity | Implemented in code | Shared tracking, blink state, neutral calibration, 2D gaze, blur quality check, and prediction rules | Validate behavior on independent labeled footage |
 | P7-004 | 7 | Option A MediaPipe Multi-Modal Expansion (29 Features) | Complete | Expanded contract (`src/data/feature_contract.py`) to 29 features adding iris pupils (`468, 473`), `gaze_on_screen`, `HandLandmarker` (`hand_landmarker.task`), and `ObjectDetector` (`efficientdet_lite0.tflite`); multi-face hand/phone association; benchmarked LR + RF + HistGB; RF improved to 91.75% accuracy / 0.9174 Macro-F1 (92.20% at 98.56% coverage with `C_th=0.60`); 46 pytest tests pass | Evaluate on labelled multi-student recordings |
-| P8-001 | 8 | Final QA and MVP gate | Blocked on labelled validation/test evidence | Automated suite passes and supplied-video inference is evidenced; no accuracy/generalization claim | Add consent/context and annotations, then run final QA |
+| P8-001 | 8 | Final QA and MVP gate | Open | Unit tests pass; external validation, public deployment, camera/network testing, and final deliverable exports remain unverified | Complete external evaluation and environment-specific acceptance |
 
-## Verification log
+## Current verified snapshot
 
-Commands and results are recorded here after each implementation loop. Internal metrics are
-reported separately from classroom-video validation and must not be conflated.
+- Model: `RandomForestClassifier` selected from Logistic Regression, Random Forest, and
+  HistGradientBoosting; current contract contains 29 ordered features.
+- Internal holdout (1,249 rows): accuracy 0.9175, balanced accuracy 0.9177, macro-F1 0.9174,
+  ROC-AUC 0.9254, PR-AUC 0.8910, Brier 0.0784, log loss 0.3002.
+- Internal confidence-threshold sweep: at threshold 0.60, accuracy 0.9220, macro-F1 0.9219,
+  coverage 0.9856 (1,231/1,249). This uses the Mendeley holdout, not local footage.
+- Local test run on 2026-12-03: `.\.venv\Scripts\python.exe -m pytest -q` → 46 passed.
+- Evaluation plotting script and four figure files exist locally in `reports/figures/`; generated
+  figures are ignored by Git and can be recreated with `python scripts/generate_evaluation_figures.py`.
+- Bootstrap downloads/verifies missing assets and trains/retrains a missing or incompatible model.
+  Public cloud deployment is not confirmed by repository evidence.
+- The Markdown report and slide-deck content exist. PDF/PPTX exports and a demo video/link were not
+  found in the repository tree.
 
-### Current verification
+## Historical verification log
+
+The entries below record earlier implementation milestones and may describe older feature counts,
+test totals, or artifacts. Use the status snapshot above for current state.
+
+### Historical verification entries
 
 - `python -m pytest -q` → 28 passed after the 16-feature upgrade and parity tests.
 - `python -m ruff check .` → all checks passed.

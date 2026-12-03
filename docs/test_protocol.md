@@ -7,20 +7,26 @@ Run:
 ```powershell
 python -m pytest -q
 python -m ruff check .
-python -m compileall -q app.py src scripts tests
+python -m compileall -q app.py pages src scripts tests
 ```
 
-The 16-test suite covers configuration/privacy rules, uncertainty and aggregation, feature-schema
-equality, malformed source columns, quality rejection, valid landmark extraction, diagnostic
-head-pose handling, model artifact generation, and blank/positive MP4 pipeline paths through
-MediaPipe/OpenCV and artifact writing.
+The current suite contains 46 tests. It covers configuration/privacy rules, uncertainty and
+aggregation, the ordered 29-feature schema, missing-value handling, feature extraction and
+multi-face hand/phone association, head pose, quality/blur rejection, tracking and behavioral
+calibration, model training/bootstrap, live-camera processing/recording, and offline video
+processing. Verified in this workspace with `.\.venv\Scripts\python.exe -m pytest -q`:
+`46 passed`.
 
 ## Required manual checks before final MVP claim
 
-1. Process a consented clear single-face classroom clip.
-2. Process a multi-face clip and confirm only temporary frame indexes appear.
-3. Process occluded, poor-lighting, small-face, and no-face clips.
+1. Process a consented clear single-face and a multi-face classroom-style clip.
+2. Process occluded, poor-lighting, small-face, and no-face cases.
+3. Confirm only temporary face labels are emitted and no face recognition or cross-session identity
+   is created.
 4. Confirm `Uncertain` is separate from `Inattentive` and coverage is visible.
-5. Confirm the Streamlit CSV download matches the offline prediction CSV.
-6. Confirm invalid video, missing model, unsupported codec, and empty result show readable errors.
-7. Freeze final-test footage before reporting external metrics.
+5. Confirm Streamlit exports match offline run artifacts.
+6. Confirm invalid video, missing model/assets, unsupported codec, and empty results show readable
+   errors.
+7. Test live camera behavior in a camera-enabled browser; unit tests do not prove WebRTC works on
+   every network or hosted deployment.
+8. Freeze a consented, independently labeled final-test recording before reporting external metrics.

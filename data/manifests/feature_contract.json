@@ -40,5 +40,5 @@
   "pose_convention": "OpenCV solvePnP rotation-matrix decomposition in pitch, yaw, roll order; image x right and y downward",
   "excluded_feature_families": ["raw frame pixel coordinates (gazePoint_x/y, phone_loc_x/y)", "categorical gaze/head strings", "face width/height/area relative features"],
   "missing_value_policy": "Preserve invalid geometry and occluded pupils as NaN and let the saved pipeline impute median values with missing indicators",
-  "runtime_identity_policy": "temporary per-frame face index only; no recognition or cross-frame identity tracking"
+  "runtime_identity_policy": "anonymous short-lived face tracks may associate observations across frames within one processing session; no recognition or persistent cross-session identity"
 }

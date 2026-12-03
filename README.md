@@ -6,10 +6,17 @@ The project reports `Attentive`, `Inattentive`, or `Uncertain`. These are proxy 
 
 ## Current status
 
-The offline pipeline and Streamlit UI are implemented through real-video inference. A run produces
-an annotated full-duration video, face-level predictions, time-window summaries and charts,
-per-face summaries, an overall JSON summary, and a manifest. Calibration and final performance
-acceptance remain gated on separately labelled validation/test footage.
+The repository implements recorded-video inference and a separate live WebRTC camera page. The
+offline run can produce an annotated video, face-level predictions, time-window and per-face
+summaries, a JSON summary, and a manifest. The model uses a frozen 29-feature contract and the
+current local automated suite reports 46 passing tests.
+
+The saved classifier scores 91.75% accuracy and 0.9174 macro-F1 on the internal Mendeley
+processed-feature holdout. These are not classroom-video results. A short local video/label sample
+exists in this workspace, but its labels cover only 0–5.9 seconds; the calibration JSON was
+generated from the Mendeley holdout. Independent local validation and final-test acceptance remain
+open. Asset bootstrap and WebRTC STUN configuration exist, but public Streamlit deployment and
+hosted live-camera operation have not been verified.
 
 See [TASK_LEDGER.md](TASK_LEDGER.md) for implementation status and [MVP_Agentic_Development_Plan.md](MVP_Agentic_Development_Plan.md) for the acceptance gates.
 
@@ -35,23 +42,26 @@ download or regenerate those local artifacts without committing them.
 
 ## Model A feature contract
 
-Model A uses exactly these 16 features, in this frozen order:
+Model A uses exactly these 29 features, in the frozen order defined by
+`src/data/feature_contract.py`:
 
 ```text
 face_present, no_of_face,
 left_eye_x_rel, left_eye_y_rel, right_eye_x_rel, right_eye_y_rel,
 nose_tip_x_rel, nose_tip_y_rel, mouth_x_rel, mouth_y_rel,
 eye_distance_rel, nose_mouth_distance_rel, face_aspect_ratio,
-head_pitch, head_yaw, head_roll
+head_pitch, head_yaw, head_roll,
+pupil_left_x_rel, pupil_left_y_rel, pupil_right_x_rel, pupil_right_y_rel,
+gaze_on_screen, hand_count, left_hand_x, left_hand_y, right_hand_x, right_hand_y,
+hand_obj_interaction, phone_present, phone_conf
 ```
 
-The first 13 values are normalized facial geometry derived from the Mendeley face box and
-runtime MediaPipe landmarks. `head_pitch`, `head_yaw`, and `head_roll` are dataset-provided
-Mendeley pose columns during baseline training and are calculated from runtime landmarks with
-the project's OpenCV `solvePnP` estimator. Pose values are in degrees and use the documented
-pitch/yaw/roll order. Missing pose estimates remain NaN and are handled by the model imputer.
-`face_width_rel`, `face_height_rel`, and `face_area_rel` are excluded because the Mendeley frame
-resolution is not confirmed.
+The contract includes normalized face geometry, degree-valued pitch/yaw/roll, iris coordinates,
+screen-gaze signal, hand features, and phone/hand interaction signals. MediaPipe Face, Hand, and
+Object Detector runners supply runtime signals; OpenCV `solvePnP` estimates pose. Mendeley source
+fields are adapted to the same ordered names. Missing estimates remain missing for pipeline
+imputation. Raw pixel coordinates, face width/height/area, and unaligned categorical source fields
+are excluded.
 
 Retrain Model A with:
 
@@ -63,8 +73,9 @@ python scripts/train_model.py data/external/attention_detection_dataset_v3.csv `
 ```
 
 The saved model and metadata are under `models/`; internal evaluation metrics are written to
-`reports/metrics/internal_metrics.json`. These Mendeley metrics are baseline processed-feature
-metrics and must not be treated as classroom-video performance because of domain shift.
+`reports/metrics/internal_metrics.json`. Current selected-model holdout results are accuracy
+0.9175, balanced accuracy 0.9177, macro-F1 0.9174, ROC-AUC 0.9254, PR-AUC 0.8910, Brier score
+0.0784, and log loss 0.3002. They describe processed-feature holdout performance only.
 
 ## Setup
 
@@ -86,8 +97,9 @@ python scripts/download_assets.py
 ## Run tests and checks
 
 ```powershell
-python -m pytest
-ruff check .
+python -m pytest -q
+python -m ruff check .
+python -m compileall -q app.py pages src scripts tests
 ```
 
 ## Run the app
@@ -133,6 +145,27 @@ For a command-line run:
 ```powershell
 python scripts/run_video_analysis.py data/raw/your_video.mp4 --output-dir reports/runs/your_run
 ```
+
+## Documentation map
+
+| Document | What it contains |
+|---|---|
+| [implementation.md](implementation.md) | Current system specification, verified status, architecture, and remaining work |
+| [TASK_LEDGER.md](TASK_LEDGER.md) | Evidence-based task status and latest verification |
+| [MVP_Agentic_Development_Plan.md](MVP_Agentic_Development_Plan.md) | Original MVP requirements, acceptance gates, and implementation plan |
+| [decision or assumption.md](<decision or assumption.md>) | Decisions, assumptions, and superseding feature-contract decisions |
+| [agentic.md](agentic.md) | Historical implementation log; not the source of current status |
+| [docs/architecture.md](docs/architecture.md) | Recorded/live data flow and component responsibilities |
+| [docs/methodology.md](docs/methodology.md) | Dataset, feature contract, training, metrics, and runtime decision logic |
+| [docs/limitations.md](docs/limitations.md) | Ethical, technical, validation, and deployment limitations |
+| [docs/labeling_guidelines.md](docs/labeling_guidelines.md) | Annotation definitions and local labeling protocol |
+| [docs/test_protocol.md](docs/test_protocol.md) | Automated checks and manual acceptance tests |
+| [docs/Project_Report.md](docs/Project_Report.md) | Detailed project report draft in Markdown |
+| [docs/Presentation_Slides.md](docs/Presentation_Slides.md) | Fifteen-slide presentation content in Markdown |
+| [docs/Viva_And_Live_Modification_Guide.md](docs/Viva_And_Live_Modification_Guide.md) | Viva preparation and live modification drills |
+| [reports/data_audit.md](reports/data_audit.md) | Human-readable Mendeley dataset audit |
+| [AI_Project_Statement.md](AI_Project_Statement.md) | Course-provided project requirements; reference document |
+| [Rubrics_SoftwareCategory.md](Rubrics_SoftwareCategory.md) | Course-provided grading rubric; reference document |
 
 ## Data policy
 

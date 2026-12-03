@@ -1,5 +1,9 @@
 # Agentic Implementation Log
 
+> **Historical record:** Entries below document work from November 2026 and are not the current
+> implementation status. Use `TASK_LEDGER.md`, `README.md`, and `docs/limitations.md` for the
+> current 29-feature implementation, latest verification, and remaining acceptance gates.
+
 This document is the execution record for the autonomous implementation of the MVP described in
 `MVP_Agentic_Development_Plan.md`. It records observed state, decisions, commands, evidence,
 failures, fixes, and the next gate. It must remain aligned with the task ledger and decision log.

@@ -1,6 +1,10 @@
 # AI-Based Student Attentiveness Detection System
 ## Technical Presentation Slide Deck (15 Slides)
 
+**Artifact status:** This is the slide content in Markdown, not an exported `.pptx` or `.pdf`.
+Internal holdout metrics below are not evidence of classroom-video performance. The project has
+not verified a public Streamlit deployment.
+
 **Course:** AI2002: Artificial Intelligence — Fall 2026  
 **Institution:** FAST-NUCES, Islamabad Campus  
 **Project Path:** Path A — Software-Based Project (Mandatory Machine Learning Core)  
@@ -46,10 +50,10 @@
 
 ### Slide 4: Operational Scope & In-Domain Context
 - **Why Online & Hybrid Classrooms?**
-  - **In-Domain Focus:** Webcams, Zoom/Meet grid video tiles, and smart computer labs provide high-resolution, front-facing facial observations that match the training geometry 1:1.
+  - **Intended Context:** Webcams, video-call tiles, and computer-lab pods are closer to the source dataset context than wide-angle lecture halls, but exact feature-semantic and performance parity has not been validated.
   - **Why Not Wide Physical Lecture Halls?**
     - Physical lecture halls introduce extreme perspective distortion, tiny face bounding boxes ($<1\%$ image area), and student-on-student occlusions.
-    - Our experiments prove that our uncertainty gate defensively and safely rejects such low-confidence observations rather than falsely declaring inattention.
+    - Wide-angle physical lecture-hall performance has not been validated; low-resolution and occluded observations may be rejected as `Uncertain`, but this is not a proven safety guarantee.
 
 ---
 
@@ -109,16 +113,16 @@
   - At runtime, `solvePnP` produces true physical angles ($-35^\circ$ to $+35^\circ$).
   - Decision trees had never seen angles $>4.2^\circ$, causing inverted predictions on real heads (e.g., yaw $-30^\circ$ output $74.7\%$ attentive!).
 - **The Solution — Adaptive Neutral Calibration:**
-  - `FaceTracker` computes a running 20-sample median baseline per active track:
+  - `FaceTracker` collects up to 20 qualifying samples and computes a baseline after at least five:
     $$\Delta\text{yaw} = \text{yaw}_t - \text{median}(\text{yaw}_{\text{baseline}}), \quad \Delta\text{pitch} = \text{pitch}_t - \text{median}(\text{pitch}_{\text{baseline}})$$
-  - Normalizes camera angle, laptop tilt, and natural individual resting posture.
+  - Intended to mitigate pose/camera offsets; external validation is still required.
 
 ---
 
 ### Slide 10: Multi-Modal Behavioral Logic Upgrades
 - **1. Temporal Blink State Machine:**
   - Single-frame $\text{EAR} < 0.15$ previously penalized natural $200$ms blinks.
-  - **New Rule:** $t_{\text{closed}} < 450$ms maintains attentive state (0 penalty). Only sustained eye closure ($t \ge 1200$ms) triggers drowsiness override ($0.95$ confidence).
+  - **Current Rule:** For a closure under 450ms, an existing `Attentive` or `Inattentive` prediction is retained at 0.80 confidence. At 1,200ms or longer, sustained closure triggers the drowsiness override (0.95 confidence). Between those cases, the current code can use its generic closed-eye inattentive override.
 - **2. 2D Iris Gaze Tracking (Horizontal & Vertical):**
   - Added vertical gaze ratio ($G_y$) relative to eyelids.
   - $G_y > 0.75$ flags downward phone/desk reading without requiring head movement.
@@ -146,7 +150,7 @@
   - `Uncertain` is an application-level rejection state, not counted as inattentive.
   - **At $C_{\text{th}} = 0.60$ (Configured Default):**
     - **Accuracy: 92.20%** | **Macro-F1: 0.9219**
-    - **Coverage: 98.56%** (1,231 of 1,249 validation samples retained).
+    - **Coverage: 98.56%** (1,231 of 1,249 Mendeley internal holdout samples retained; not local-video validation).
   - **At $C_{\text{th}} = 0.80$:**
     - **Accuracy: 92.69%** | **Macro-F1: 0.9267** | **Coverage: 89.75%**.
 
@@ -155,15 +159,15 @@
 ### Slide 13: Interactive Streamlit Application & Cloud Deployment
 - **End-to-End Workflow:**
   - **Recorded Video Processing:** Upload lecture videos $\rightarrow$ Progress tracking $\rightarrow$ Annotated video playback $\rightarrow$ Window summary timeline $\rightarrow$ Per-face breakdown $\rightarrow$ CSV/JSON export.
-  - **Live WebRTC Camera:** Real-time webcam processing at 30 FPS with bounding box overlays, latency tracker, and optional annotated MP4 session recorder.
-- **Cloud Deployment Engineering:**
-  - **Self-Healing Bootstrap (`src/bootstrap.py`):** Automatically downloads MediaPipe assets and trains model on cloud startup.
-  - **Google STUN Server Integration:** Public STUN servers in `RTCConfiguration` ensure peer connection across NAT and mobile networks.
+  - **Live WebRTC Camera:** Configurable target of 30 FPS with bounding box overlays, latency tracker, and optional annotated MP4 session recorder; achieved rate depends on hardware and network and is not a guaranteed 30 FPS.
+- **Deployment Readiness (not deployment evidence):**
+  - **Asset Bootstrap (`src/bootstrap.py`):** Checks/downloads assets and trains a missing or incompatible model at app startup.
+  - **Google STUN Configuration:** Public STUN servers are configured to assist WebRTC connectivity; they do not guarantee connectivity. A public hosted deployment has not been verified.
 
 ---
 
 ### Slide 14: Testing, Reliability & Verification
-- **Automated Testing Suite (46 Passed Unit Tests):**
+- **Automated Testing Suite (46 tests passed in this workspace on 2026-12-03):**
   - `test_behavioral_calibration.py` (16 tests): Blink state machine, drowsiness, cell-phone override, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
   - `test_feature_contract.py` (9 tests): Strict 29-feature schema ordering, missing pose & zero-pupil NaN preservation.
   - `test_feature_extractor.py` (3 tests): Head pose emission and multi-face spatial hand/phone assignment.
@@ -178,7 +182,7 @@
 - **Project Achievements:**
   - Delivered a complete, working, privacy-safe attentiveness detection system.
   - Upgraded to Option A multi-modal MediaPipe vision (`Face` + `Hand` + `Object`), raising accuracy from **79.26% to 91.75%** (**92.20% at 98.56% coverage**).
-  - Fixed major training-to-serving 3D pose domain shift and single-frame blink false penalties.
+  - Implemented pose calibration and temporal blink handling to mitigate known failure modes; their effect on independent classroom footage remains unvalidated.
 - **Future Enhancements:**
   - Sequence-to-sequence temporal modeling (GRU/LSTM) on sliding window landmarks.
   - Zoom/Teams browser extension for subtle instructor alerts.

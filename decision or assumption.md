@@ -2,6 +2,19 @@
 
 This file records decisions made while planning or implementing the MVP. It exists so development can continue without repeatedly waiting for clarification, while keeping assumptions visible and reviewable.
 
+## Current supersession notes (2026-12-03)
+
+- The original 16-feature decision in D-006/D-007/D-011 is historical and is superseded by D-012,
+  the current 29-feature contract in `src/data/feature_contract.py`.
+- Phone, hand, iris, and gaze signals are now part of the current contract and runtime extraction;
+  they were correctly excluded only in the earlier baseline design.
+- Temporary face tracks can associate observations across frames within a short processing
+  session. They are anonymous, expire, and are not persistent identities or cross-session matches.
+- Current holdout metrics and the threshold sweep are internal Mendeley processed-feature results.
+  They are not local-video validation or final-test results.
+- See `TASK_LEDGER.md` and `docs/limitations.md` for current status; entries below preserve their
+  historical context.
+
 ## D-001 — MVP starts with recorded classroom video
 
 - **Date:** 2026-11-13
@@ -29,9 +42,11 @@ This file records decisions made while planning or implementing the MVP. It exis
 ## D-004 — No face recognition
 
 - **Date:** 2026-11-13
-- **Decision:** The system detects and analyzes visible faces anonymously. It does not identify students by name or maintain identity across frames or sessions.
+- **Decision:** The system detects and analyzes visible faces anonymously. It does not identify students by name or maintain persistent identity across videos or sessions. Short-lived anonymous tracking across frames within one processing session is permitted for temporal logic.
 - **Reason:** This matches the aggregate analytics goal and reduces privacy risk.
-- **Impact:** Temporary per-frame indexes are allowed only for processing; no face database or biometric template is permitted.
+- **Impact:** Short-lived anonymous track labels may associate observations across frames inside
+  one processing session; no face database, biometric template, or cross-session identity is
+  permitted.
 - **Revisit:** Not planned for this project.
 
 ## D-005 — Mendeley is processed-feature training data
@@ -42,12 +57,12 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Impact:** The team cannot re-run MediaPipe on the original Mendeley videos. Every training feature must be mapped to a reproducible inference feature.
 - **Revisit:** If the authors publish raw videos or original frame data.
 
-## D-006 — Filter Mendeley features to the runtime feature contract
+## D-006 — Filter Mendeley features to the runtime feature contract (historical baseline)
 
 - **Date:** 2026-11-13
 - **Decision:** The final model may use only features that the project’s MediaPipe/OpenCV inference pipeline can reproduce with matching semantics, units, and missing-value rules.
 - **Reason:** The model must be valid when run on the project’s own recorded or real-time footage.
-- **Impact:** Phone, hand, pupil, and external gaze features are excluded unless an equivalent extractor is implemented and verified.
+- **Impact:** At the time, phone, hand, pupil, and external gaze features were excluded. This exclusion was superseded after equivalent runtime extractors were implemented; see D-012.
 - **Revisit:** During the dataset audit if a feature is proven reproducible.
 
 ## D-007 — Local footage is external validation data
@@ -79,7 +94,7 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Date:** 2026-11-13
 - **Decision:** Quality thresholds and the uncertainty probability threshold are selected on a labelled local validation set, not the final local test set.
 - **Reason:** The Mendeley-to-webcam domain may shift probability calibration.
-- **Impact:** Local validation and final test footage must be separated and frozen at different times.
+- **Impact:** Local validation and final test footage must be separated and frozen at different times. This target is not yet met: the current calibration file is based on the Mendeley holdout, not local footage.
 - **Revisit:** If no local validation set can be collected; then use a documented conservative default and mark calibration as incomplete.
 
 ## A-004 — Temporary face indexes are not identity tracking
@@ -106,10 +121,10 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Impact:** If real data is missing, the agent must report the data blocker instead of claiming model success.
 - **Revisit:** Not planned for this project.
 
-## D-011 — Model A upgraded to 16 features
+## D-011 — Model A upgraded to 16 features (superseded by D-012)
 
 - **Date:** 2026-11-13
-- **Decision:** Model A now uses exactly 16 features by adding `head_pitch`, `head_yaw`, and
+- **Decision:** The historical Model A used 16 features by adding `head_pitch`, `head_yaw`, and
   `head_roll` after the existing 13 face-geometry features.
 - **Reason:** The Mendeley V3 dataset provides these pose columns, and the runtime already has
   an OpenCV `solvePnP` head-pose estimator using MediaPipe landmarks.
@@ -117,9 +132,7 @@ This file records decisions made while planning or implementing the MVP. It exis
   when pose estimation fails so the existing median imputer and missing indicators can handle it.
 - **Exclusions:** `face_width_rel`, `face_height_rel`, and `face_area_rel` are excluded because
   Mendeley frame resolution is not confirmed.
-- **Scope:** Mendeley pose values are used for baseline training; runtime pose values are produced
-  by the project's OpenCV `solvePnP` implementation. Model A remains a baseline, not the final
-  classroom-domain model.
+- **Scope:** This was the 16-feature baseline. D-012 records the current 29-feature contract.
 - **Uncertainty:** `Uncertain` remains a confidence/quality outcome, not a trained third class.
 
 ## D-010 — Live webcam is a separate Streamlit module
@@ -130,19 +143,19 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Alternatives considered:** Add live behavior directly to the recorded-video processor; create a separate live-only model.
 - **Reason:** The live module can reuse the same MediaPipe feature extractor, saved classifier, uncertainty gate, and anonymous tracking while keeping recorded-video behavior stable.
 - **Impact:** The live module must never retrain the model or create identity records. It requires `streamlit-webrtc` and `av` for execution.
-- **Validation status:** Static checks and unit tests pass; real webcam/WebRTC smoke testing is pending dependency installation and a camera-enabled run.
+- **Validation status:** Dependencies and unit tests are available; a real camera-enabled browser/WebRTC smoke test and hosted-network test remain pending.
 - **Revisit condition:** If the WebRTC deployment target requires a different transport or browser configuration.
 
-## D-007 — Runtime-compatible feature contract
+## D-007 — Runtime-compatible feature contract (historical 16-feature baseline)
 
 - **Date:** 2026-11-13
-- **Decision:** Train on the exact 16-feature runtime-compatible contract: the two presence/count
+- **Decision:** The historical baseline trained on the exact 16-feature runtime-compatible contract: the two presence/count
   fields, normalized eye/nose/mouth coordinates, eye distance, nose-mouth distance, face aspect
   ratio, and degree-valued `head_pitch`, `head_yaw`, and `head_roll`.
 - **Evidence/source:** Audit of `attention_detection_dataset_v3.csv`; implementation in `src/data/feature_contract.py` and `data/manifests/feature_contract.json`.
 - **Alternatives considered:** Use all 37 published features; use phone/hand/gaze/pupil features; use raw pixel coordinates.
 - **Reason:** The application can reproduce normalized facial geometry from MediaPipe, but no equivalent runtime modules or reliable coordinate/unit contracts exist for the excluded families.
-- **Impact:** The model may be less predictive than an all-feature offline model, but its inputs are reproducible at inference time.
+- **Impact:** This 16-feature decision was superseded by D-012; the compatibility invariant remains, but the active schema is now 29 features.
 - **Validation status:** Training adapter and runtime adapter schema tests pass.
 - **Revisit condition:** Only if an equivalent extractor is implemented and verified for an excluded family.
 
@@ -167,6 +180,21 @@ This file records decisions made while planning or implementing the MVP. It exis
 - **Impact:** A future course machine on Python 3.11/3.12 must run the setup and compatibility checks before use.
 - **Validation status:** `pytest`, `ruff`, compileall, and Streamlit startup pass in the workspace.
 - **Revisit condition:** When the deployment target or Python version changes.
+
+## D-012 — Option A 29-feature multi-modal contract
+
+- **Date:** 2026-12-03
+- **Decision:** The active model uses exactly the ordered 29 features in
+  `src/data/feature_contract.py` and `data/manifests/feature_contract.json`.
+- **Evidence/source:** Current source adapters, model metadata, internal metrics, and feature
+  contract tests.
+- **Reason:** The runtime now implements MediaPipe iris/gaze, hand, and object/phone signals in
+  addition to face geometry and pose.
+- **Impact:** Training and runtime adapters, model artifact/metadata, and tests must remain aligned.
+  Raw pixel coordinates and unaligned categorical source fields remain excluded.
+- **Validation status:** 46 automated tests passed locally on 2026-12-03. External video feature
+  parity and generalization are not established.
+- **Revisit condition:** Only through a reviewed schema change with retraining and parity tests.
 
 ## Template for new entries
 
