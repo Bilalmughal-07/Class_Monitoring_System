@@ -2,9 +2,12 @@
 
 ## Model and data limitations
 
+- The current intended domain is online classes captured through webcam or video-call footage.
+  After online-class validation, hybrid classrooms are the next extension and physical classrooms
+  follow; neither is currently a validated use case.
 - The labels describe visible behavior, not a person's internal cognitive state.
 - Mendeley V3 is processed online-learning feature data. It has no participant/session IDs, so
-  grouped evaluation is unavailable and its holdout scores do not establish classroom-video
+  grouped evaluation is unavailable and its holdout scores do not establish online-class video
   generalization.
 - The runtime and training features share names and order, but source and runtime measurement
   semantics may still differ. The 29-feature model needs evaluation on independent, labelled

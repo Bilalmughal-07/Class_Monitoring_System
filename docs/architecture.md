@@ -4,6 +4,11 @@ The project has two inference entry points: recorded-video analysis and a separa
 page. Both use the same saved classifier, 29-feature contract, face/hand/object extraction,
 quality checks, temporary face tracking, and behavioral prediction logic.
 
+The current target is online classes, using recorded webcam/video-call footage or a connected
+browser webcam. The app does not connect directly to conferencing platforms. After online-class
+validation, hybrid classrooms are the next extension and physical classrooms follow; each requires
+separate representative data and validation.
+
 ```text
 Recorded video                         Live WebRTC camera
      |                                        |

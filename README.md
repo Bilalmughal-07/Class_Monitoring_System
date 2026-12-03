@@ -1,6 +1,10 @@
 # AI-Based Student Attentiveness Detection
 
-An AI2002 Path A MVP for anonymous, recorded-video analysis of observable visual behavior in a classroom-style setting.
+An AI2002 Path A MVP for anonymous analysis of observable visual behavior in online classes, using recorded webcam/video-call footage or a connected browser webcam.
+
+The current target is online classes. If that scope is validated, hybrid classrooms are the next
+extension and physical classrooms follow; each requires separate data collection and validation.
+The app does not integrate directly with Zoom, Google Meet, or another conferencing platform.
 
 The project reports `Attentive`, `Inattentive`, or `Uncertain`. These are proxy labels for visible behavior, not proof of internal cognitive attention. The application does not perform face recognition, student naming, biometric enrollment, or persistent identity tracking.
 
@@ -12,7 +16,7 @@ summaries, a JSON summary, and a manifest. The model uses a frozen 29-feature co
 current local automated suite reports 46 passing tests.
 
 The saved classifier scores 91.75% accuracy and 0.9174 macro-F1 on the internal Mendeley
-processed-feature holdout. These are not classroom-video results. A short local video/label sample
+processed-feature holdout. These are not online-class video results. A short local video/label sample
 exists in this workspace, but its labels cover only 0–5.9 seconds; the calibration JSON was
 generated from the Mendeley holdout. Independent local validation and final-test acceptance remain
 open. Asset bootstrap and WebRTC STUN configuration exist, but public Streamlit deployment and

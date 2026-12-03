@@ -39,4 +39,4 @@ The dataset is processed tabular feature data; it is not treated as raw video fo
 
 ## Interpretation
 
-Internal classifier metrics must not be presented as classroom-video generalization metrics.
+Internal classifier metrics must not be presented as online-class video generalization metrics.

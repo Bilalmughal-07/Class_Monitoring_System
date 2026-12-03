@@ -1,7 +1,7 @@
 # Implementation Task Ledger
 
 **Status snapshot:** 2026-12-03. The current model contract has 29 features; the local automated
-suite passes 46 tests. Internal holdout metrics must not be presented as classroom-video results.
+suite passes 46 tests. Internal holdout metrics must not be presented as online-class video results.
 The short local labeled clip is not sufficient for external acceptance. Refer to
 `docs/limitations.md` for the validation/deployment boundaries. Older verification entries below
 are retained as history and are not the current status.

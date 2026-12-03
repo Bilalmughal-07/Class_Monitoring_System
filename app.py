@@ -177,7 +177,7 @@ def _show_timeline(result: dict) -> None:
 
 
 st.title("AI-Based Student Attentiveness Detection")
-st.caption("Anonymous visual-behavior proxy analysis for recorded classroom video")
+st.caption("Anonymous visual-behavior proxy analysis for online-class webcam/video-call footage")
 with st.sidebar:
     st.header("MVP status")
     st.write(f"Sampling target: {settings.runtime.frame_sampling_fps:g} FPS")
@@ -226,10 +226,10 @@ with analyze_tab:
         ),
     )
     uploaded = st.file_uploader(
-        "Upload a recorded classroom video",
+        "Upload recorded online-class webcam or video-call footage",
         type=["mp4", "avi", "mov", "mkv"],
         help=(
-            "Use consented footage. Raw uploads are written only to a temporary local "
+            "Use consented online-class footage. Raw uploads are written only to a temporary local "
             "directory during processing."
         ),
     )
@@ -330,7 +330,7 @@ with evaluation_tab:
             width="stretch",
         )
         st.caption(
-            "These are internal held-out processed-feature metrics, not classroom-video metrics."
+            "These are internal held-out processed-feature metrics, not online-class video metrics."
         )
     else:
         st.info("No saved evaluation metrics are available yet.")
@@ -340,7 +340,7 @@ with limitations_tab:
         """
         - The output is a proxy for observable behavior, not a measurement of internal mental state.
         - The training CSV is processed feature data from an online-learning context;
-          transfer to classroom video is a domain-shift risk.
+          transfer to online-class webcam/video-call footage is a domain-shift risk.
         - `Uncertain` means the observation failed a quality/confidence gate and is not
           counted as `Inattentive`.
         - The public dataset has no participant/session identifiers, so grouped evaluation

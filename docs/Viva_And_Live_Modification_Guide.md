@@ -70,7 +70,7 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q1: "Why did you select Random Forest over Logistic Regression or Gradient Boosting?"
 - **Answer:**
-  "We benchmarked Logistic Regression, Random Forest, and HistGradientBoosting on the same 29-feature internal holdout. Logistic Regression achieved 89.03% accuracy (0.8897 macro-F1), HistGradientBoosting achieved 91.59% (0.9158 macro-F1), and Random Forest reached **91.75% accuracy, 0.9174 macro-F1, and 0.9254 ROC-AUC**. Random Forest had the lowest log loss (0.3002 vs. 0.3284 for HistGradientBoosting). These are processed-feature metrics, not local classroom-video performance."
+  "We benchmarked Logistic Regression, Random Forest, and HistGradientBoosting on the same 29-feature internal holdout. Logistic Regression achieved 89.03% accuracy (0.8897 macro-F1), HistGradientBoosting achieved 91.59% (0.9158 macro-F1), and Random Forest reached **91.75% accuracy, 0.9174 macro-F1, and 0.9254 ROC-AUC**. Random Forest had the lowest log loss (0.3002 vs. 0.3284 for HistGradientBoosting). These are processed-feature metrics, not local online-class video performance."
 
 #### Q2: "What hyperparameters govern your Random Forest model?"
 - **Answer:**
@@ -81,8 +81,8 @@ The viva evaluates individual algorithmic and implementation understanding acros
 
 #### Q3: "Explain your Brier Score and how you calibrated the rejection threshold."
 - **Answer:**
-  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Option A Random Forest achieved a Brier score of **0.0784** and log loss of 0.3002 on the internal holdout. These metrics do not establish calibration on local classroom video.
-  In `config/calibration.json`, a confidence-threshold sweep uses the 1,249-row Mendeley internal holdout. At the configured default of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, it reports **92.20% accuracy, 0.9219 macro-F1, and 98.56% holdout coverage** (and 92.69% accuracy / 89.75% coverage at $C_{\text{th}} = 0.80$). This is not local classroom-video validation."
+  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Option A Random Forest achieved a Brier score of **0.0784** and log loss of 0.3002 on the internal holdout. These metrics do not establish calibration on local online-class video.
+  In `config/calibration.json`, a confidence-threshold sweep uses the 1,249-row Mendeley internal holdout. At the configured default of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, it reports **92.20% accuracy, 0.9219 macro-F1, and 98.56% holdout coverage** (and 92.69% accuracy / 89.75% coverage at $C_{\text{th}} = 0.80$). This is not local online-class video validation."
 
 ---
 

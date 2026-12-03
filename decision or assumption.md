@@ -2,7 +2,7 @@
 
 This file records decisions made while planning or implementing the MVP. It exists so development can continue without repeatedly waiting for clarification, while keeping assumptions visible and reviewable.
 
-## Current supersession notes (2026-12-03)
+## Current supersession notes (2026-12-04)
 
 - The original 16-feature decision in D-006/D-007/D-011 is historical and is superseded by D-012,
   the current 29-feature contract in `src/data/feature_contract.py`.
@@ -12,6 +12,9 @@ This file records decisions made while planning or implementing the MVP. It exis
   session. They are anonymous, expire, and are not persistent identities or cross-session matches.
 - Current holdout metrics and the threshold sweep are internal Mendeley processed-feature results.
   They are not local-video validation or final-test results.
+- The current target is online classes analyzed from webcam/video-call footage. After validating
+  this scope, extend to hybrid classrooms and then physical classrooms, with separate representative
+  data and validation at each stage.
 - See `TASK_LEDGER.md` and `docs/limitations.md` for current status; entries below preserve their
   historical context.
 

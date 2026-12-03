@@ -19,7 +19,8 @@ processing. Verified in this workspace with `.\.venv\Scripts\python.exe -m pytes
 
 ## Required manual checks before final MVP claim
 
-1. Process a consented clear single-face and a multi-face classroom-style clip.
+1. Process consented online-class webcam/video-call clips with clear single-face and multi-face
+   views.
 2. Process occluded, poor-lighting, small-face, and no-face cases.
 3. Confirm only temporary face labels are emitted and no face recognition or cross-session identity
    is created.

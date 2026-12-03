@@ -1,5 +1,13 @@
 # Methodology
 
+## Intended use scope
+
+The current target is online classes analyzed from recorded webcam/video-call footage or a
+connected browser webcam. The app does not integrate directly with conferencing platforms.
+After online-class validation, hybrid classrooms are the next extension and physical classrooms
+follow. Neither is a current validated use case; each needs representative data and separate
+evaluation.
+
 ## Dataset and split
 
 Training uses the Mendeley Students Attention Detection Dataset V3 (DOI
@@ -10,7 +18,7 @@ session identifiers, so grouped evaluation is unavailable.
 
 Training uses a stratified random 80/20 split (4,994 train, 1,249 holdout; random state 42).
 Imputation is fitted inside the training pipeline with median values and missing indicators. All
-reported classifier metrics are internal processed-feature holdout metrics, not classroom-video
+reported classifier metrics are internal processed-feature holdout metrics, not online-class video
 performance.
 
 ## Feature contract

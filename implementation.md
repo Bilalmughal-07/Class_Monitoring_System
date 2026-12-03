@@ -1,10 +1,10 @@
-# Online & Hybrid Classroom Attentiveness Detection System — Master Implementation Guide
+# Online-Class Attentiveness Detection System — Master Implementation Guide
 
 > **Target Audience:** All coding agents, LLMs, and human developers contributing to this repository.  
 > **Authority Level:** Mandatory reference document for completing, evaluating, and demonstrating the final project.  
 > **Course:** AI2002: Artificial Intelligence — FAST-NUCES Islamabad, Fall 2026.  
 > **Path Trajectory:** Path A — Software-Based Project (Mandatory ML/Neural Network Core).  
-> **Operational Scope:** Online, Remote, and Hybrid Classrooms (Zoom/Meet multi-participant grids, webcam streams, and focused computer lab/smart-pod settings).  
+> **Operational Scope:** Online classes analyzed from recorded webcam/video-call footage or a connected browser webcam. The app does not integrate directly with conferencing platforms. After validating this scope, extend to hybrid classrooms and then physical classrooms, with separate validation at each stage.
 > **Team Members:** Eshal Fatima (24I-3152), Muhammad Bilal (24I-3168), Hanan Shafique (24I-3169).  
 
 ---
@@ -27,9 +27,10 @@ This document is the single authoritative engineering specification and progress
 The project adheres to **Path A (Software-Based Project)** of the AI2002 Semester Project.
 
 ### 2.1 The Real-World Problem & Justification
-- **Problem Statement:** In online, remote, and hybrid classrooms (e.g., Zoom, Google Meet, Teams, or computer lab smart-pods), instructors face a "black-box" dilemma: they cannot continuously gauge visual engagement across multi-student video feeds or identify sustained periods of collective inattention.
-- **The AI Solution:** A non-invasive, anonymous computer-vision and machine learning system that analyzes visual behavior cues (facial landmarks, relative distance ratios, and 3D head pose angles) from individual webcams or multi-participant online video grids to classify observable behavior as `Attentive`, `Inattentive`, or `Uncertain`.
-- **Intended Use Case:** Aggregate classroom analytics over time windows (e.g., 5-second intervals) to show instructors when engagement drops during a remote/hybrid lecture, enabling instructional pacing adjustments.
+- **Current Problem Scope:** In online classes, instructors may find it difficult to gauge observable visual behavior across webcam or video-call feeds while teaching.
+- **The AI Solution:** A non-invasive, anonymous computer-vision and machine-learning system that analyzes recorded online-class webcam/video-call footage or a connected browser webcam and classifies observable behavior as `Attentive`, `Inattentive`, or `Uncertain`. The app does not integrate directly with conferencing platforms.
+- **Intended Use Case:** Aggregate visual-behavior analytics over time windows (e.g., 5-second intervals) to help instructors reflect on pacing during online classes.
+- **Future Extensions:** Hybrid classrooms are the next domain after online-class validation; physical classrooms follow. Treat each as a separate domain requiring representative data and independent validation.
 - **Ethical & Operational Disclaimer:** The system measures *observable visual proxy behaviors*, not internal cognitive attention. It must never be used for disciplinary actions, grading, attendance tracking, or individual student surveillance.
 
 ### 2.2 Authority & Instruction Hierarchy
@@ -57,7 +58,7 @@ not an official score prediction; only course evaluators can assign rubric marks
 | **2. Dataset & Preprocessing** | 8 | Audited 6,244-row V3 CSV; one duplicate removed; stratified holdout and train-fitted imputation. | Reproduce on each submission environment. |
 | **3. Algorithm Understanding** | 20 | Three model candidates benchmarked; technical rationale in report and viva guide. | Each member must demonstrate individual understanding. |
 | **4. Model Implementation** | 15 | Trained Random Forest pipeline with ordered 29-feature training/runtime contract. | Validate feature semantics on independent local footage. |
-| **5. Model Evaluation** | 12 | Internal holdout metrics and generated figures exist; current RF accuracy 0.9175, macro-F1 0.9174. | No independent classroom-video performance result is established. |
+| **5. Model Evaluation** | 12 | Internal holdout metrics and generated figures exist; current RF accuracy 0.9175, macro-F1 0.9174. | No independent online-class video performance result is established. |
 | **6. Streamlit Application** | 20 | Recorded-video application, live WebRTC page, exports, and bootstrap are implemented. | Public deployment and hosted WebRTC operation are unverified. |
 | **7. Testing & Reliability** | 12 | 46 automated tests passed locally on 2026-12-03. | Camera/network and multi-environment acceptance remain. |
 | **8–9. Viva & Live Modification** | 20 | Preparation guide and drills exist. | Rehearsal is a team activity; no completion evidence is stored. |
@@ -78,11 +79,11 @@ The course policy enforces severe automatic deductions:
 These items were originally recorded as deficiencies. Their status is updated below: several
 engineering changes are implemented, while independent validation and deployment remain open.
 
-### Limitation 1: In-Domain Online Scope vs. Physical Classroom Generalization
-- **Status: Open.** Mendeley V3 is processed online-learning data; this does not establish accuracy on video-call grids, hybrid rooms, or lecture halls. Wide angles, small faces, occlusion, lighting, and camera differences may change behavior.
-- **Next action:** Describe online/hybrid webcams as the intended scope, but do not claim in-domain accuracy without independent labeled recordings. Treat physical-room footage as unvalidated out-of-domain data.
+### Limitation 1: Online-Class Validation and Future Domain Extensions
+- **Status: Open.** Mendeley V3 is processed online-learning data; this does not establish accuracy on online-class video-call grids. Hybrid rooms and physical lecture halls are future domains, with additional camera, scale, lighting, and occlusion differences.
+- **Next action:** Keep online classes as the current target and validate on independent, labeled online-class recordings. Evaluate hybrid and physical settings separately before extending claims.
 
-### Limitation 2: Ground-Truth Validation on Online/Hybrid Multi-Participant Footage
+### Limitation 2: Ground-Truth Validation on Online-Class Footage
 - **Status: Open.** A local `online_validation.mp4` and label CSV exist in this workspace; labels span 0–5,900 ms for two temporary face indexes. No processed run output exists under `reports/runs/`. The current `config/calibration.json` sweep uses 1,249 Mendeley holdout rows, not these local labels.
 - **Next action:** Record and annotate longer consented footage, run analysis, keep calibration and final-test sessions separate, and report local metrics only after matching labels to predictions.
 
@@ -245,8 +246,8 @@ Any coding agent should execute tasks in this sequence:
   └── Export report/slides -> create demo recording/link -> verify required bundle
 ```
 
-### Phase 1: Online/Hybrid Validation Video & Threshold Calibration (Open)
-1. **Record Video:** The workspace has a short labeled local sample, but it does not cover the planned 30–60 second evaluation. Capture a longer consented multi-participant session (e.g., recorded video-call tiles or a small computer-lab pod) with observable behavior:
+### Phase 1: Online-Class Validation Video & Threshold Calibration (Open)
+1. **Record Video:** The workspace has a short labeled local sample, but it does not cover the planned 30–60 second evaluation. Capture a longer consented online-class session (e.g., recorded video-call tiles or webcam footage) with observable behavior:
    - *Attentive:* Facing the screen/camera, taking notes, or looking at the shared lecture content.
    - *Inattentive:* Sustained looking down at a mobile phone, looking away completely, or sleeping.
 2. **Annotate:** Extend `data/raw/online_validation_labels.csv` or create a separate annotation file using `[timestamp_ms, temporary_face_index, ground_truth]`. Keep final-test footage separate from calibration data.
@@ -258,7 +259,7 @@ Any coding agent should execute tasks in this sequence:
    ```powershell
    python scripts/calibrate_thresholds.py reports/runs/online_validation/predictions.csv --output config/calibration.json
    ```
-5. **Cross-Domain Stress Test (Optional):** Run analysis on a physical-classroom clip only as exploratory evidence. Do not claim the uncertainty gate guarantees safe rejection without labeled measurements.
+5. **Future-Domain Stress Test (Optional):** Hybrid or physical-classroom clips may be explored only as separate future-domain studies. Do not claim support or that the uncertainty gate guarantees safe rejection without labeled measurements.
 
 ### Phase 1B: Behavioral Logic & Pipeline Parity (Implemented; Validate on Data)
 Blink state, adaptive calibration, 2D iris gaze, shared live/offline tracking and prediction, and a
@@ -320,10 +321,10 @@ regenerate them from current metrics/model before packaging.
    - Modify overlay text color for `Inattentive` from Red `(0, 0, 255)` to Orange `(0, 165, 255)` in `src/pipeline/video_processor.py`.
    - Add a metric in Streamlit for "Percentage of frames with >2 faces".
 3. **Viva Technical Questions (Rubric Item 8 — 10 Marks):**
-   - *Why did you choose Random Forest over Logistic Regression?* (On the current internal 29-feature holdout, Random Forest achieved 0.9174 macro-F1 versus 0.8897 for Logistic Regression. These are processed-feature results, not classroom-video performance.)
+   - *Why did you choose Random Forest over Logistic Regression?* (On the current internal 29-feature holdout, Random Forest achieved 0.9174 macro-F1 versus 0.8897 for Logistic Regression. These are processed-feature results, not online-class video performance.)
    - *How do you prevent data leakage?* (Train/test split was performed prior to fitting the median imputer; imputation parameters are learned strictly on the training partition).
    - *How does your system handle extreme head turns?* (The quality gate can reject technically poor faces. When pose is available, `predict.py` applies yaw/pitch behavioral rules and may classify an observation as inattentive. These thresholds have not been independently validated on classroom footage.)
-   - *Why target Online & Hybrid Classrooms rather than wide-angle physical lecture halls?* (Mendeley V3 is processed online-learning data, so webcam and video-call settings are the intended target. This does not prove a 1:1 match or accuracy. Physical lecture halls introduce scale, pose, and occlusion shifts; local validation is still required.)
+   - *Why target online classes first?* (Mendeley V3 is processed online-learning data, so online webcam/video-call footage is the closest intended use. This does not prove a 1:1 match or accuracy. Hybrid and physical classrooms introduce different camera and visibility conditions and require separate validation before they become supported targets.)
 
 ---
 

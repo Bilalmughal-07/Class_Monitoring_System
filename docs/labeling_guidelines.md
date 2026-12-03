@@ -1,7 +1,9 @@
 # Local video labeling guidelines
 
-Use only consented classroom-style footage. Label time windows using observable behavior and the
-instructional context, not isolated facial expressions:
+Use only consented online-class webcam or video-call footage for current-scope validation.
+Hybrid or physical-classroom footage belongs to a separately defined future validation study.
+Label time windows using observable behavior and the instructional context, not isolated facial
+expressions:
 
 - `Attentive`: visible behavior consistent with following the instructional content, including
   listening or note-taking when note-taking is part of the task.

@@ -2,8 +2,9 @@
 ## Technical Presentation Slide Deck (15 Slides)
 
 **Artifact status:** This is the slide content in Markdown, not an exported `.pptx` or `.pdf`.
-Internal holdout metrics below are not evidence of classroom-video performance. The project has
-not verified a public Streamlit deployment.
+Internal holdout metrics below are not evidence of online-class video performance. The current
+target is online classes; hybrid and physical classrooms are future extensions requiring separate
+validation. The project has not verified a public Streamlit deployment.
 
 **Course:** AI2002: Artificial Intelligence — Fall 2026  
 **Institution:** FAST-NUCES, Islamabad Campus  
@@ -17,7 +18,7 @@ not verified a public Streamlit deployment.
 
 ### Slide 1: Title Slide
 - **Header:** AI-Based Student Attentiveness Detection System
-- **Subtitle:** Anonymous Real-Time Visual Behavior Analysis for Online and Hybrid Classrooms
+- **Subtitle:** Anonymous Visual-Behavior Analysis for Online Classes
 - **Course:** AI2002 — Artificial Intelligence (Fall 2026)
 - **Institution:** National University of Computer & Emerging Sciences (FAST-NUCES), Islamabad
 - **Team Members:**
@@ -29,7 +30,7 @@ not verified a public Streamlit deployment.
 ---
 
 ### Slide 2: The Real-World Problem & Motivation
-- **The Black-Box Dilemma in Online/Hybrid Teaching:**
+- **The Black-Box Dilemma in Online Teaching:**
   - Instructors lecturing over Zoom, Google Meet, or Teams cannot gauge whether students are visually engaged across dozens of video tiles.
   - Traditional monitoring causes cognitive overload; instructors cannot lecture and monitor 30+ streams simultaneously.
   - Feedback is delayed until exams or assignments, preventing real-time pacing adjustments.
@@ -48,12 +49,13 @@ not verified a public Streamlit deployment.
 
 ---
 
-### Slide 4: Operational Scope & In-Domain Context
-- **Why Online & Hybrid Classrooms?**
-  - **Intended Context:** Webcams, video-call tiles, and computer-lab pods are closer to the source dataset context than wide-angle lecture halls, but exact feature-semantic and performance parity has not been validated.
-  - **Why Not Wide Physical Lecture Halls?**
-    - Physical lecture halls introduce extreme perspective distortion, tiny face bounding boxes ($<1\%$ image area), and student-on-student occlusions.
-    - Wide-angle physical lecture-hall performance has not been validated; low-resolution and occluded observations may be rejected as `Uncertain`, but this is not a proven safety guarantee.
+### Slide 4: Current Scope & Future Extensions
+- **Current Target: Online Classes**
+  - The app analyzes recorded online-class webcam/video-call footage or a connected browser webcam. It does not connect directly to Zoom, Google Meet, or other conferencing platforms.
+  - The Mendeley dataset is from an online-learning context, making online webcam footage the closest intended use; exact feature-semantic and performance parity remains unvalidated.
+- **Future Extensions, Not Current Claims**
+  - After online-class validation, hybrid classrooms are the next extension; first define the camera setup and validate on representative, consented recordings.
+  - Physical classrooms follow as a later extension: wide views can introduce perspective distortion, small faces, and occlusion. Performance must be independently validated before any such use.
 
 ---
 
@@ -182,8 +184,9 @@ not verified a public Streamlit deployment.
 - **Project Achievements:**
   - Delivered a complete, working, privacy-safe attentiveness detection system.
   - Upgraded to Option A multi-modal MediaPipe vision (`Face` + `Hand` + `Object`), raising accuracy from **79.26% to 91.75%** (**92.20% at 98.56% coverage**).
-  - Implemented pose calibration and temporal blink handling to mitigate known failure modes; their effect on independent classroom footage remains unvalidated.
+  - Implemented pose calibration and temporal blink handling to mitigate known failure modes; their effect on independent online-class footage remains unvalidated.
 - **Future Enhancements:**
+  - Validate a clearly defined hybrid-classroom setup, then physical classrooms, as separate future domains.
   - Sequence-to-sequence temporal modeling (GRU/LSTM) on sliding window landmarks.
   - Zoom/Teams browser extension for subtle instructor alerts.
 - **Thank you! We welcome your questions.**

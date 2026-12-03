@@ -4,8 +4,8 @@
 **Course:** AI2002 — Artificial Intelligence, FAST-NUCES Islamabad, Fall 2026  
 **Project path:** Path A — Software-Based  
 **Team:** Eshal Fatima (24I-3152), Muhammad Bilal (24I-3168), Hanan Shafique (24I-3169)  
-**MVP input:** Recorded classroom video  
-**Final product goal:** Recorded-video analysis plus real-time classroom-video analysis  
+**MVP input:** Recorded online-class webcam/video-call footage
+**Final product goal:** Recorded online-class footage plus real-time analysis from a connected webcam
 **Primary target:** Per-face attentiveness classification  
 **Document status:** Original MVP requirements and acceptance plan, updated to reflect the current
 29-feature implementation. Use `TASK_LEDGER.md` for current task status and `docs/limitations.md`
@@ -18,7 +18,7 @@ This document records the execution plan and acceptance criteria for the MVP. Th
 since implemented recorded-video and live-camera entry points, multi-modal extraction, training,
 and evaluation. Historical steps remain useful as requirements, but are not the current status.
 
-The MVP must accept a recorded classroom video, detect visible faces anonymously, extract compatible visual features, classify each usable face as `Attentive` or `Inattentive`, produce `Uncertain` when the evidence is insufficient, and visualize aggregate results in Streamlit.
+The MVP must accept recorded online-class webcam/video-call footage, detect visible faces anonymously, extract compatible visual features, classify each usable face as `Attentive` or `Inattentive`, produce `Uncertain` when the evidence is insufficient, and visualize aggregate results in Streamlit. After validating online classes, hybrid classrooms are the next extension and physical classrooms follow, with separate validation at each stage.
 
 The MVP must be implemented as a real, runnable system. Mock predictions, hard-coded metrics, placeholder charts presented as real results, and a UI disconnected from the trained model are prohibited.
 
@@ -47,13 +47,13 @@ When a requirement is unclear:
 
 ### 3.1 MVP product statement
 
-> A Streamlit-based classroom-video analysis application that uses MediaPipe/OpenCV-compatible facial features and a custom-trained binary ML classifier to estimate attention-related behavior for visible faces in recorded classroom video.
+> A Streamlit-based online-class video analysis application that uses MediaPipe/OpenCV-compatible facial features and a custom-trained binary ML classifier to estimate attention-related behavior for visible faces in recorded webcam/video-call footage.
 
 The system reports observable visual indicators. It does not prove a student’s internal cognitive state.
 
 ### 3.2 Final product extension
 
-After the recorded-video MVP is stable, the same feature extractor, model, confidence gate, and aggregation code will be reused for a real-time webcam or classroom stream.
+After the recorded online-class video MVP is stable, the same feature extractor, model, confidence gate, and aggregation code will be reused for a real-time connected webcam stream.
 
 The real-time mode is an extension of the MVP, not a separate model or separate feature pipeline.
 
@@ -102,7 +102,7 @@ The MVP and final system must support the Path A requirements:
 
 ### 5.1 Included
 
-- Upload a recorded classroom video in Streamlit.
+- Upload recorded online-class webcam/video-call footage in Streamlit.
 - Decode the video with OpenCV.
 - Sample frames at a controlled rate.
 - Detect one or more visible faces with MediaPipe.
@@ -165,7 +165,7 @@ evaluation outputs. The published dataset description is not a substitute for in
 
 ### 6.3 Own recorded footage role
 
-The team must provide consented classroom-style recorded video for local validation and demonstration. The local footage must not be used to tune the final test result after the final test is frozen.
+The team must provide consented online-class webcam/video-call footage for current-scope validation and demonstration. Hybrid and physical-classroom recordings are future-domain studies, not substitutes for online-class validation. The local footage must not be used to tune the final test result after the final test is frozen.
 
 The local data should include:
 
@@ -204,7 +204,7 @@ The current application has both recorded-video and live WebRTC paths. They shar
 frame queues. See `docs/architecture.md` for the current component flow.
 
 ```text
-Recorded classroom video
+Recorded online-class webcam/video-call footage
         ↓
 OpenCV decoding and frame sampling
         ↓
@@ -509,7 +509,7 @@ Responsibilities:
 
 ### Phase 3 — MediaPipe/OpenCV extractor
 
-**Objective:** Extract compatible features from recorded classroom video.
+**Objective:** Extract compatible features from recorded online-class webcam/video-call footage.
 
 **Actions:**
 
@@ -645,7 +645,7 @@ Responsibilities:
 **MVP gate:**
 
 - All automated tests pass.
-- A real recorded classroom video completes successfully.
+- A real recorded online-class video completes successfully.
 - The model is loaded from a saved artifact.
 - Output classes are visible and interpretable.
 - Uncertain and coverage are shown.
@@ -741,7 +741,7 @@ Report:
 
 - Do not tune on the final test set.
 - Do not split adjacent frames randomly and call them independent samples.
-- Do not report Mendeley internal accuracy as classroom-video accuracy.
+- Do not report Mendeley internal accuracy as online-class video accuracy.
 - Do not use excluded features in the final model.
 - Do not remove difficult examples only to improve scores.
 - Do not fabricate labels, participants, metrics, or screenshots.
@@ -849,8 +849,8 @@ Team:
 Final goal:
 Build a working system that identifies the attention-related behavior of visible
 faces as Attentive or Inattentive, with Uncertain as a rejection state for
-insufficient evidence. The MVP input is recorded classroom video. The future
-product must support both recorded and real-time classroom video using the same
+insufficient evidence. The MVP input is recorded online-class webcam/video-call footage. The future
+product must support both recorded online-class video and real-time connected webcam analysis using the same
 feature extractor and trained model.
 
 Read first:
@@ -877,9 +877,9 @@ Primary data strategy:
   auditing the actual file.
 - Filter features to those reproducible by the MediaPipe/OpenCV inference
   pipeline.
-- Use consented local classroom footage for validation, calibration, and final
+- Use consented local online-class footage for validation, calibration, and final
   external testing.
-- Treat Mendeley-to-classroom evaluation as cross-domain evaluation.
+- Treat Mendeley-to-online-class video evaluation as cross-domain evaluation.
 
 Execution loop:
 1. Observe: inspect repository, files, data, current status, and failures.
@@ -913,7 +913,7 @@ When unclear:
   alternatives rejected, and impact.
 
 Completion standard:
-Do not say the MVP is complete unless a real recorded classroom video has been
+Do not say the MVP is complete unless a real recorded online-class video has been
 processed through the saved trained model and the Streamlit application shows
 per-face predictions, Attentive/Inattentive/Uncertain results, aggregate rates,
 coverage, and an exportable result. All relevant tests must pass, and every
@@ -989,7 +989,7 @@ The MVP is complete only when all of the following are true:
 - The model is trained using real data.
 - The saved model reloads successfully.
 - MediaPipe/OpenCV extracts the same model features from video.
-- A real recorded classroom video is processed successfully.
+- A real recorded online-class video is processed successfully.
 - Per-face predictions are generated anonymously.
 - Predictions are `Attentive`, `Inattentive`, or `Uncertain`.
 - Aggregate attentive rate and coverage are calculated correctly.
