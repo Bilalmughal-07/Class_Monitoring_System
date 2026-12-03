@@ -1,5 +1,5 @@
 {
-  "audited_on": "2026-11-13",
+  "audited_on": "2026-12-03",
   "source_file": "attention_detection_dataset_v3.csv",
   "source_sha256": "b577cb262d35f8b4b31db3bcb4132e82ed09aca0514f430178f3d3959154e685",
   "dataset": {
@@ -438,9 +438,22 @@
       "face_aspect_ratio",
       "head_pitch",
       "head_yaw",
-      "head_roll"
+      "head_roll",
+      "pupil_left_x_rel",
+      "pupil_left_y_rel",
+      "pupil_right_x_rel",
+      "pupil_right_y_rel",
+      "gaze_on_screen",
+      "hand_count",
+      "left_hand_x",
+      "left_hand_y",
+      "right_hand_x",
+      "right_hand_y",
+      "hand_obj_interaction",
+      "phone_present",
+      "phone_conf"
     ],
-    "derived_from": "face presence/count, normalized facial geometry, and dataset-provided head-pose angles",
+    "derived_from": "face presence/count, normalized facial geometry, iris pupils, gaze_on_screen, hand counts/positions/interaction, phone detection, and head-pose angles",
     "pose_features": [
       "head_pitch",
       "head_yaw",
@@ -448,10 +461,8 @@
     ],
     "pose_units": "degrees",
     "excluded_modules": [
-      "hands",
-      "mobile phone",
-      "gaze",
-      "pupil",
+      "raw frame pixel coordinates (gazePoint_x/y, phone_loc_x/y)",
+      "categorical gaze/head strings",
       "face width/height/area relative features"
     ],
     "training_adapter_rows": 6244,
@@ -471,7 +482,20 @@
       "face_aspect_ratio",
       "head_pitch",
       "head_yaw",
-      "head_roll"
+      "head_roll",
+      "pupil_left_x_rel",
+      "pupil_left_y_rel",
+      "pupil_right_x_rel",
+      "pupil_right_y_rel",
+      "gaze_on_screen",
+      "hand_count",
+      "left_hand_x",
+      "left_hand_y",
+      "right_hand_x",
+      "right_hand_y",
+      "hand_obj_interaction",
+      "phone_present",
+      "phone_conf"
     ]
   },
   "raw_video_availability": "The public record lists processed CSV files; raw source videos are not listed.",

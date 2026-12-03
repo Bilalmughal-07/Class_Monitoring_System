@@ -20,6 +20,16 @@ ASSETS = {
         "path": ROOT / "models" / "face_landmarker.task",
         "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
     },
+    "hand_landmarker": {
+        "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+        "path": ROOT / "models" / "hand_landmarker.task",
+        "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    },
+    "object_detector": {
+        "url": "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite",
+        "path": ROOT / "models" / "efficientdet_lite0.tflite",
+        "sha256": "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb",
+    },
 }
 
 

@@ -17,6 +17,8 @@ from src.pipeline.video_processor import process_video, read_video_metadata
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
 LANDMARKER_PATH = ROOT / "models" / "face_landmarker.task"
+HAND_LANDMARKER_PATH = ROOT / "models" / "hand_landmarker.task"
+OBJECT_DETECTOR_PATH = ROOT / "models" / "efficientdet_lite0.tflite"
 METRICS_PATH = ROOT / "reports" / "metrics" / "internal_metrics.json"
 
 st.set_page_config(page_title="Classroom Attentiveness MVP", page_icon="🎓", layout="wide")
@@ -269,6 +271,8 @@ with analyze_tab:
                     output_video=run_dir / "annotated.mp4",
                     output_csv=run_dir / "predictions.csv",
                     output_manifest=run_dir / "manifest.json",
+                    hand_landmarker_path=HAND_LANDMARKER_PATH,
+                    object_detector_path=OBJECT_DETECTOR_PATH,
                     progress_callback=update_progress,
                 )
                 st.session_state["analysis_result"] = {

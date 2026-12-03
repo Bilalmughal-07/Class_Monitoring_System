@@ -7,6 +7,8 @@ from typing import Any
 
 import numpy as np
 
+from src.data.feature_contract import compute_gaze_on_screen_indicator
+
 
 def intersection_over_union(
     left: tuple[float, float, float, float],
@@ -47,6 +49,10 @@ class TrackState:
     probability_history: list[float] = field(default_factory=list)
     last_prediction: str = "Uncertain"
     last_confidence: float | None = None
+    last_ear: float | None = None
+    last_iris_gaze: float | None = None
+    last_iris_gaze_v: float | None = None
+    has_iris_landmarks: bool = False
 
 
 class FaceTracker:
@@ -148,6 +154,16 @@ class FaceTracker:
 
         # 1. Blink & drowsiness temporal state machine
         ear = observation.get("ear")
+        track.last_ear = float(ear) if ear is not None else None
+        gaze_h = observation.get("iris_gaze")
+        gaze_v = observation.get("iris_gaze_v")
+        track.last_iris_gaze = float(gaze_h) if gaze_h is not None else None
+        track.last_iris_gaze_v = float(gaze_v) if gaze_v is not None else None
+        if "has_iris_landmarks" in observation:
+            track.has_iris_landmarks = bool(observation["has_iris_landmarks"])
+        elif gaze_h is not None:
+            track.has_iris_landmarks = True
+
         if ear is not None and ear < 0.16:
             if track.closed_start_ms is None:
                 track.closed_start_ms = timestamp_ms
@@ -225,6 +241,17 @@ class FaceTracker:
             calibrated["head_yaw"] = float(calibrated["head_yaw"] - track.baseline_yaw)
         if track.baseline_roll is not None and "head_roll" in calibrated:
             calibrated["head_roll"] = float(calibrated["head_roll"] - track.baseline_roll)
+
+        # 3. Recompute gaze_on_screen using neutral-calibrated pose if iris landmarks exist
+        if "gaze_on_screen" in calibrated and track.has_iris_landmarks:
+            calibrated["gaze_on_screen"] = compute_gaze_on_screen_indicator(
+                has_iris_landmarks=True,
+                ear=track.last_ear,
+                iris_gaze=track.last_iris_gaze,
+                iris_gaze_v=track.last_iris_gaze_v,
+                head_yaw=calibrated.get("head_yaw"),
+                head_pitch=calibrated.get("head_pitch"),
+            )
 
         return calibrated
 

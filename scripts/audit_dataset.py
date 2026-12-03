@@ -73,16 +73,14 @@ def audit_dataset(input_path: Path) -> dict:
         "feature_contract": {
             "features": list(FEATURE_NAMES),
             "derived_from": (
-                "face presence/count, normalized facial geometry, and "
-                "dataset-provided head-pose angles"
+                "face presence/count, normalized facial geometry, iris pupils, gaze_on_screen, "
+                "hand counts/positions/interaction, phone detection, and head-pose angles"
             ),
             "pose_features": ["head_pitch", "head_yaw", "head_roll"],
             "pose_units": "degrees",
             "excluded_modules": [
-                "hands",
-                "mobile phone",
-                "gaze",
-                "pupil",
+                "raw frame pixel coordinates (gazePoint_x/y, phone_loc_x/y)",
+                "categorical gaze/head strings",
                 "face width/height/area relative features",
             ],
             "training_adapter_rows": int(compatible.shape[0]),

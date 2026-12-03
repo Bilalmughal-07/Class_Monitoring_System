@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "target_column": "label",
   "target_mapping": {
     "0": "Attentive",
@@ -22,10 +22,23 @@
     {"name": "face_aspect_ratio", "source": "face_w / face_h", "unit": "ratio"},
     {"name": "head_pitch", "source": "Mendeley head_pitch / runtime OpenCV solvePnP pitch", "unit": "degrees"},
     {"name": "head_yaw", "source": "Mendeley head_yaw / runtime OpenCV solvePnP yaw", "unit": "degrees"},
-    {"name": "head_roll", "source": "Mendeley head_roll / runtime OpenCV solvePnP roll", "unit": "degrees"}
+    {"name": "head_roll", "source": "Mendeley head_roll / runtime OpenCV solvePnP roll", "unit": "degrees"},
+    {"name": "pupil_left_x_rel", "source": "(pupil_left_x - face_x) / face_w (MediaPipe iris 468)", "unit": "face-relative"},
+    {"name": "pupil_left_y_rel", "source": "(pupil_left_y - face_y) / face_h (MediaPipe iris 468)", "unit": "face-relative"},
+    {"name": "pupil_right_x_rel", "source": "(pupil_right_x - face_x) / face_w (MediaPipe iris 473)", "unit": "face-relative"},
+    {"name": "pupil_right_y_rel", "source": "(pupil_right_y - face_y) / face_h (MediaPipe iris 473)", "unit": "face-relative"},
+    {"name": "gaze_on_screen", "source": "Mendeley gaze_on_screen / runtime 2D iris + pose center gate", "unit": "binary"},
+    {"name": "hand_count", "source": "Mendeley hand_count / MediaPipe HandLandmarker count", "unit": "count"},
+    {"name": "left_hand_x", "source": "Normalized x centroid of left-half hand (< 0.5)", "unit": "frame-normalized"},
+    {"name": "left_hand_y", "source": "Normalized y centroid of left-half hand", "unit": "frame-normalized"},
+    {"name": "right_hand_x", "source": "Normalized x centroid of right-half hand (>= 0.5)", "unit": "frame-normalized"},
+    {"name": "right_hand_y", "source": "Normalized y centroid of right-half hand", "unit": "frame-normalized"},
+    {"name": "hand_obj_interaction", "source": "Hand proximity/overlap with detected cell phone or distraction object", "unit": "binary"},
+    {"name": "phone_present", "source": "MediaPipe ObjectDetector cell phone presence", "unit": "binary"},
+    {"name": "phone_conf", "source": "MediaPipe ObjectDetector cell phone confidence [0, 1]", "unit": "score"}
   ],
   "pose_convention": "OpenCV solvePnP rotation-matrix decomposition in pitch, yaw, roll order; image x right and y downward",
-  "excluded_feature_families": ["hands", "mobile phone", "gaze", "pupil", "face width/height/area relative features"],
-  "missing_value_policy": "Preserve invalid geometry as NaN and let the saved pipeline impute median values with missing indicators",
+  "excluded_feature_families": ["raw frame pixel coordinates (gazePoint_x/y, phone_loc_x/y)", "categorical gaze/head strings", "face width/height/area relative features"],
+  "missing_value_policy": "Preserve invalid geometry and occluded pupils as NaN and let the saved pipeline impute median values with missing indicators",
   "runtime_identity_policy": "temporary per-frame face index only; no recognition or cross-frame identity tracking"
 }

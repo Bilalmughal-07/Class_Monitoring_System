@@ -26,7 +26,8 @@ def test_extractor_emits_runtime_contract_for_valid_face():
     assert records[0]["quality_reason"] == "ok"
     assert records[0]["temporary_face_index"] == 0
     assert records[0]["head_pose_reason"] == "head_pose_unavailable"
-    assert all(np.isnan(records[0]["features"][name]) for name in FEATURE_NAMES[-3:])
+    pose_cols = ("head_pitch", "head_yaw", "head_roll")
+    assert all(np.isnan(records[0]["features"][name]) for name in pose_cols)
 
 
 def test_extractor_emits_numeric_head_pose_features_for_synthetic_face():
@@ -39,4 +40,48 @@ def test_extractor_emits_numeric_head_pose_features_for_synthetic_face():
     assert tuple(features) == FEATURE_NAMES
     assert records[0]["head_pose"] is not None
     assert records[0]["head_pose_reason"] == "ok"
-    assert all(np.isfinite(features[name]) for name in FEATURE_NAMES[-3:])
+    pose_cols = ("head_pitch", "head_yaw", "head_roll")
+    assert all(np.isfinite(features[name]) for name in pose_cols)
+
+
+def test_extractor_associates_hands_and_phones_across_multiple_faces():
+    class TwoFaceLandmarker:
+        def detect(self, frame_bgr, timestamp_ms):
+            del frame_bgr, timestamp_ms
+            left_face = [
+                {"x": 0.1 + (idx % 10) * 0.02, "y": 0.1 + (idx // 10) * 0.01}
+                for idx in range(478)
+            ]
+            right_face = [
+                {"x": 0.6 + (idx % 10) * 0.02, "y": 0.1 + (idx // 10) * 0.01}
+                for idx in range(478)
+            ]
+            return [left_face, right_face]
+
+    class MockHandLandmarker:
+        def detect(self, frame_bgr, timestamp_ms):
+            del frame_bgr, timestamp_ms
+            # Hand positioned near the right-side student holding a phone
+            return [[{"x": 0.68, "y": 0.55} for _ in range(21)]]
+
+    class MockObjectDetector:
+        def detect(self, frame_bgr, timestamp_ms):
+            del frame_bgr, timestamp_ms
+            return [{"label": "cell phone", "score": 0.86, "bbox": (0.64, 0.50, 0.10, 0.14)}]
+
+    records = extract_frame_features(
+        frame_bgr=np.zeros((480, 640, 3), dtype=np.uint8),
+        timestamp_ms=500,
+        landmarker=TwoFaceLandmarker(),
+        hand_landmarker=MockHandLandmarker(),
+        object_detector=MockObjectDetector(),
+    )
+    assert len(records) == 2
+    assert records[0]["phone_present"] is False
+    assert records[0]["hand_count"] == 0
+    assert records[1]["phone_present"] is True
+    assert records[1]["phone_conf"] == 0.86
+    assert records[1]["hand_count"] == 1
+    assert records[1]["hand_obj_interaction"] is True
+    assert records[1]["features"]["phone_present"] == 1.0
+    assert records[1]["features"]["right_hand_x"] == 0.68

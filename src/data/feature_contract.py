@@ -1,16 +1,17 @@
-"""Frozen 16-feature training/inference contract.
+"""Frozen 29-feature multi-modal training/inference contract (Option A).
 
-The public Mendeley file contains features from several computer-vision modules.
-Model A retains the face presence/count, normalized facial geometry, and the
-three dataset-provided head-pose angles that the runtime reproduces with the
-project's OpenCV ``solvePnP`` implementation.  Width/height/area features are
-intentionally excluded because the Mendeley frame resolution is not confirmed.
+Retains the original 16 face geometry and head-pose features, plus 13 runtime-
+compatible MediaPipe multi-modal signals:
+- Face-relative iris/pupil coordinates (landmarks 468, 473)
+- Screen-centered gaze indicator (`gaze_on_screen`)
+- MediaPipe HandLandmarker normalized hand counts, locations, and interaction
+- MediaPipe ObjectDetector cell-phone presence and confidence
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from math import hypot
+from math import hypot, isfinite
 from typing import Any
 
 import numpy as np
@@ -35,6 +36,19 @@ MENDELEY_REQUIRED_COLUMNS = (
     "head_pitch",
     "head_yaw",
     "head_roll",
+    "pupil_left_x",
+    "pupil_left_y",
+    "pupil_right_x",
+    "pupil_right_y",
+    "gaze_on_screen",
+    "hand_count",
+    "left_hand_x",
+    "left_hand_y",
+    "right_hand_x",
+    "right_hand_y",
+    "hand_obj_interaction",
+    "phone_present",
+    "phone_conf",
 )
 
 # Backward-compatible alias for code that used the original misspelling.
@@ -57,6 +71,19 @@ FEATURE_NAMES = (
     "head_pitch",
     "head_yaw",
     "head_roll",
+    "pupil_left_x_rel",
+    "pupil_left_y_rel",
+    "pupil_right_x_rel",
+    "pupil_right_y_rel",
+    "gaze_on_screen",
+    "hand_count",
+    "left_hand_x",
+    "left_hand_y",
+    "right_hand_x",
+    "right_hand_y",
+    "hand_obj_interaction",
+    "phone_present",
+    "phone_conf",
 )
 
 LANDMARK_INDEX = {
@@ -64,6 +91,11 @@ LANDMARK_INDEX = {
     "right_eye": 263,
     "nose_tip": 1,
     "mouth": 13,
+}
+
+IRIS_LANDMARK_INDEX = {
+    "pupil_left": 468,
+    "pupil_right": 473,
 }
 
 
@@ -115,9 +147,59 @@ def adapt_mendeley_features(frame: pd.DataFrame) -> pd.DataFrame:
     result["head_pitch"] = np.degrees(numeric["head_pitch"])
     result["head_yaw"] = np.degrees(numeric["head_yaw"])
     result["head_roll"] = np.degrees(numeric["head_roll"])
+
+    pupil_left_valid = (numeric["pupil_left_x"] > 0) & (numeric["pupil_left_y"] > 0)
+    pupil_right_valid = (numeric["pupil_right_x"] > 0) & (numeric["pupil_right_y"] > 0)
+    plx_rel, ply_rel = _relative_coordinates(numeric, "pupil_left_x", "pupil_left_y")
+    prx_rel, pry_rel = _relative_coordinates(numeric, "pupil_right_x", "pupil_right_y")
+    result["pupil_left_x_rel"] = plx_rel.where(pupil_left_valid)
+    result["pupil_left_y_rel"] = ply_rel.where(pupil_left_valid)
+    result["pupil_right_x_rel"] = prx_rel.where(pupil_right_valid)
+    result["pupil_right_y_rel"] = pry_rel.where(pupil_right_valid)
+
+    result["gaze_on_screen"] = numeric["gaze_on_screen"].astype(float)
+    result["hand_count"] = numeric["hand_count"].astype(float)
+    result["left_hand_x"] = numeric["left_hand_x"].astype(float)
+    result["left_hand_y"] = numeric["left_hand_y"].astype(float)
+    result["right_hand_x"] = numeric["right_hand_x"].astype(float)
+    result["right_hand_y"] = numeric["right_hand_y"].astype(float)
+    result["hand_obj_interaction"] = numeric["hand_obj_interaction"].astype(float)
+    result["phone_present"] = numeric["phone_present"].astype(float)
+    result["phone_conf"] = numeric["phone_conf"].astype(float)
+
     adapted = result.loc[:, FEATURE_NAMES]
     assert_feature_contract(adapted)
     return adapted
+
+
+def compute_gaze_on_screen_indicator(
+    *,
+    has_iris_landmarks: bool,
+    ear: float | None = None,
+    iris_gaze: float | None = None,
+    iris_gaze_v: float | None = None,
+    head_yaw: float | None = None,
+    head_pitch: float | None = None,
+    max_abs_yaw: float = 22.0,
+    min_pitch: float = -16.0,
+    max_pitch: float = 24.0,
+) -> float:
+    """Estimate Mendeley-compatible `gaze_on_screen` binary signal from MediaPipe cues."""
+    if not has_iris_landmarks:
+        return float("nan")
+    if ear is not None and ear < 0.15:
+        return 0.0
+    if iris_gaze is not None and not (0.28 <= iris_gaze <= 0.72):
+        return 0.0
+    if iris_gaze_v is not None and not (0.25 <= iris_gaze_v <= 0.75):
+        return 0.0
+    if head_yaw is not None and isfinite(head_yaw) and abs(head_yaw) > max_abs_yaw:
+        return 0.0
+    if head_pitch is not None and isfinite(head_pitch) and (
+        head_pitch < min_pitch or head_pitch > max_pitch
+    ):
+        return 0.0
+    return 1.0
 
 
 def adapt_runtime_landmarks(
@@ -125,12 +207,17 @@ def adapt_runtime_landmarks(
     *,
     face_count: int,
     head_pose: Mapping[str, float] | Any | None = None,
+    ear: float | None = None,
+    iris_gaze: float | None = None,
+    iris_gaze_v: float | None = None,
+    hand_features: Mapping[str, float] | None = None,
+    phone_features: Mapping[str, float] | None = None,
 ) -> dict[str, float]:
-    """Convert normalized MediaPipe landmarks into the same feature schema.
+    """Convert normalized MediaPipe landmarks into the same 29-feature schema.
 
     Coordinates use MediaPipe's unmirrored image convention: x increases from
     the left edge of the decoded frame and y increases downward. The caller
-    supplies one face's landmarks and the total number of faces in that frame.
+    supplies one face's landmarks, total face count, and optional hand/phone context.
     """
 
     if face_count < 1:
@@ -185,6 +272,37 @@ def adapt_runtime_landmarks(
         except (TypeError, ValueError):
             return float("nan")
 
+    pitch_val = pose_value("pitch")
+    yaw_val = pose_value("yaw")
+    roll_val = pose_value("roll")
+
+    has_iris = len(landmarks) >= 478
+    eyes_visible = has_iris and (ear is None or ear >= 0.15)
+    if eyes_visible:
+        pl = rel((coord(IRIS_LANDMARK_INDEX["pupil_left"], "x"),
+                  coord(IRIS_LANDMARK_INDEX["pupil_left"], "y")))
+        pr = rel((coord(IRIS_LANDMARK_INDEX["pupil_right"], "x"),
+                  coord(IRIS_LANDMARK_INDEX["pupil_right"], "y")))
+        pupil_left_x_rel, pupil_left_y_rel = pl
+        pupil_right_x_rel, pupil_right_y_rel = pr
+    else:
+        pupil_left_x_rel = float("nan")
+        pupil_left_y_rel = float("nan")
+        pupil_right_x_rel = float("nan")
+        pupil_right_y_rel = float("nan")
+
+    gaze_on_screen = compute_gaze_on_screen_indicator(
+        has_iris_landmarks=has_iris,
+        ear=ear,
+        iris_gaze=iris_gaze,
+        iris_gaze_v=iris_gaze_v,
+        head_yaw=yaw_val if isfinite(yaw_val) else None,
+        head_pitch=pitch_val if isfinite(pitch_val) else None,
+    )
+
+    h_feat = hand_features or {}
+    p_feat = phone_features or {}
+
     features = {
         "face_present": 1.0,
         "no_of_face": float(face_count),
@@ -199,9 +317,22 @@ def adapt_runtime_landmarks(
         "eye_distance_rel": hypot(right_eye[0] - left_eye[0], right_eye[1] - left_eye[1]),
         "nose_mouth_distance_rel": hypot(mouth[0] - nose[0], mouth[1] - nose[1]),
         "face_aspect_ratio": width / height,
-        "head_pitch": pose_value("pitch"),
-        "head_yaw": pose_value("yaw"),
-        "head_roll": pose_value("roll"),
+        "head_pitch": pitch_val,
+        "head_yaw": yaw_val,
+        "head_roll": roll_val,
+        "pupil_left_x_rel": pupil_left_x_rel,
+        "pupil_left_y_rel": pupil_left_y_rel,
+        "pupil_right_x_rel": pupil_right_x_rel,
+        "pupil_right_y_rel": pupil_right_y_rel,
+        "gaze_on_screen": gaze_on_screen,
+        "hand_count": float(h_feat.get("hand_count", 0.0)),
+        "left_hand_x": float(h_feat.get("left_hand_x", 0.0)),
+        "left_hand_y": float(h_feat.get("left_hand_y", 0.0)),
+        "right_hand_x": float(h_feat.get("right_hand_x", 0.0)),
+        "right_hand_y": float(h_feat.get("right_hand_y", 0.0)),
+        "hand_obj_interaction": float(h_feat.get("hand_obj_interaction", 0.0)),
+        "phone_present": float(p_feat.get("phone_present", 0.0)),
+        "phone_conf": float(p_feat.get("phone_conf", 0.0)),
     }
     if tuple(features) != FEATURE_NAMES:
         raise ValueError("Runtime extractor returned a feature schema mismatch")

@@ -31,7 +31,7 @@ pip install -r requirements.txt
 python scripts/download_assets.py
 python scripts/train_model.py data/external/attention_detection_dataset_v3.csv
 
-# 5. Run test verification (all 43 tests must pass)
+# 5. Run test verification (all 46 tests must pass)
 python -m pytest -q
 
 # 6. Launch Streamlit Web Application
@@ -54,10 +54,10 @@ The viva evaluates individual algorithmic and implementation understanding acros
   "Our model is trained on the peer-reviewed **Mendeley Students Attention Detection Dataset V3** (DOI: `10.17632/smzggbnkd2.3`, CC BY 4.0), comprising 6,244 real webcam instances from online learning sessions. 
   To prevent data leakage, we performed a stratified 80/20 train/test split **before** applying any data transformations. Our missing-value imputer (`SimpleImputer(strategy='median', add_indicator=True)`) is fitted strictly on the training partition (`X_train`) and only transforms the holdout test set (`X_test`). Imputation parameters are never learned on the full dataset."
 
-#### Q2: "What is your Frozen 16-Feature Contract and why are raw pixel dimensions excluded?"
+#### Q2: "What is your Frozen 29-Feature Contract and why are raw pixel dimensions excluded?"
 - **Answer:**
-  "Our model accepts exactly 16 derived features in strict order: `face_present`, `no_of_face`, normalized relative $(x, y)$ coordinates for left eye, right eye, nose tip, and mouth, normalized `eye_distance_rel`, `nose_mouth_distance_rel`, `face_aspect_ratio`, and 3D Euler angles (`head_pitch`, `head_yaw`, `head_roll`). 
-  We deliberately exclude raw pixel coordinates ($x, y, w, h$) and face bounding box area because raw dimensions depend on the camera's sensor resolution and distance. Normalizing coordinates relative to the face bounding box makes our feature schema scale-invariant and resolution-independent."
+  "Our upgraded Option A contract enforces 29 scale-invariant features in strict order: 16 facial geometry & 3D pose features (`face_present`, `no_of_face`, normalized eye/nose/mouth coordinates, inter-ocular & nose-mouth distances, `face_aspect_ratio`, `head_pitch/yaw/roll`), plus 4 normalized iris/pupil coordinates (`468`, `473`), `gaze_on_screen`, 5 hand tracking features (`hand_count`, `left/right_hand_{x,y}`), `hand_obj_interaction`, and 2 phone cues (`phone_present`, `phone_conf`).
+  We still exclude raw frame pixel locations (`gazePoint_x/y`, `phone_loc_x/y`) and face area dimensions because raw pixel coordinates break when moving from 1280x720 to 640x480 webcams. All retained coordinates are normalized either to the face bounding box or to `[0, 1]` image space."
 
 #### Q3: "How does your system handle missing landmarks or pose failures?"
 - **Answer:**
@@ -68,23 +68,21 @@ The viva evaluates individual algorithmic and implementation understanding acros
 ### Member 2: Muhammad Bilal (24I-3168) — Machine Learning & Model Evaluation
 **Focus Areas:** Algorithm Selection, Random Forest Architecture, Loss Functions, Threshold Calibration.
 
-#### Q1: "Why did you select Random Forest over Logistic Regression or Deep Neural Networks?"
+#### Q1: "Why did you select Random Forest over Logistic Regression or Gradient Boosting?"
 - **Answer:**
-  "We benchmarked balanced Logistic Regression against a balanced Random Forest on the identical holdout partition. Logistic Regression achieved only 62.6% accuracy and 0.6213 Macro-F1 because facial attentiveness is governed by non-linear geometric interactions—for example, small eye distance combined with downward pitch indicates note-taking or sleeping, whereas small eye distance with upright pitch indicates a distant student. 
-  Random Forest naturally captures these high-order multi-feature decision splits without requiring manual polynomial feature engineering. It achieved **79.26% Accuracy, 0.7922 Macro-F1, and an ROC-AUC of 0.865**, outperforming Logistic Regression by +16.65%. A heavy deep neural network was rejected because tabular geometric features train in seconds and run at sub-millisecond inference speeds on standard CPU hardware without GPU requirements."
+  "We benchmarked Logistic Regression, Random Forest, and HistGradientBoosting on the exact same 29-feature holdout partition. Logistic Regression achieved 89.03% Accuracy (0.8897 Macro-F1), HistGradientBoosting achieved 91.59% (0.9158 Macro-F1), and our balanced Random Forest reached **91.75% Accuracy, 0.9174 Macro-F1, and 0.9254 ROC-AUC** (upgraded from 79.26% on the earlier 16-feature contract). Random Forest cleanly captures non-linear interactions across pose, gaze, hands, and phone cues with lower Log Loss (0.3002 vs 0.3284) and sub-millisecond CPU inference without GPU dependencies."
 
 #### Q2: "What hyperparameters govern your Random Forest model?"
 - **Answer:**
   "Our Random Forest pipeline uses:
-  - `n_estimators = 100`: 100 bagged decision trees to minimize prediction variance.
+  - `n_estimators = 300`, `max_depth = 16`, `min_samples_leaf = 2`, `min_samples_split = 4`: 300 regularized trees to lower variance while avoiding leaf overfitting.
   - `criterion = 'gini'`: Gini Impurity $I_G(p) = 1 - \sum p_k^2$ to measure split purity.
-  - `max_features = 'sqrt'`: $\sqrt{16} = 4$ randomly sampled features per split to decorrelate individual trees.
-  - `class_weight = 'balanced'`: Automatically weights inverse class frequencies to prevent bias toward the majority class."
+  - `class_weight = 'balanced'`: Automatically weights inverse class frequencies to prevent bias."
 
 #### Q3: "Explain your Brier Score and how you calibrated the rejection threshold."
 - **Answer:**
-  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Random Forest achieved an outstanding Brier score of **0.1583** (compared to 0.2251 for Logistic Regression), proving reliable probability calibration. 
-  In `config/calibration.json`, we ran a grid search sweeping confidence rejection thresholds. At the optimal operating threshold of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, our model reaches **83.05% Accuracy and 0.8302 Macro-F1 while retaining 80.8% of all classroom observations**. Ambiguous frames with probabilities between 0.40 and 0.60 are rejected as `Uncertain` rather than penalizing students."
+  "The Brier score measures probabilistic calibration error: $\text{Brier} = \frac{1}{N} \sum (p_i - y_i)^2$. Our Option A Random Forest achieved a Brier score of **0.0784** (cut by over 50% from 0.1583 on the 16-feature model, and down from 0.0940 for Logistic Regression), showing sharp, well-calibrated probabilities. 
+  In `config/calibration.json`, we ran a grid search sweeping confidence rejection thresholds. At the configured default of $C_{\text{th}} = 0.60$ and $Q_{\text{min}} = 0.50$, our model reaches **92.20% Accuracy and 0.9219 Macro-F1 while retaining 98.56% of classroom observations** (and 92.69% Accuracy / 89.75% Coverage at $C_{\text{th}} = 0.80$). Ambiguous low-confidence frames are routed to `Uncertain` rather than falsely penalizing students."
 
 ---
 
@@ -115,8 +113,8 @@ When asked to trace an input in code:
 ```
 Camera Frame (BGR Image)
    │
-   ├─► [src/vision/landmarker.py: FaceLandmarkerRunner.detect()]
-   │   └─ Returns 478 3D normalized landmarks
+   ├─► [src/vision/landmarker.py: Face + Hand + ObjectDetector Runners]
+   │   └─ Extracts 478 face landmarks (incl. iris 468/473), hands, and cell phones
    │
    ├─► [src/vision/quality.py: assess_face_quality()]
    │   └─ Evaluates BBox area and Laplacian variance: Var(∇² I_crop) < 20.0 (blur check)
@@ -124,11 +122,11 @@ Camera Frame (BGR Image)
    ├─► [src/vision/head_pose.py: estimate_head_pose()]
    │   └─ solvePnP computes normalized Pitch, Yaw, Roll in degrees
    │
-   ├─► [src/vision/feature_extractor.py: compute_iris_gaze_2d()]
-   │   └─ Computes horizontal ratio Gx and vertical eyelid ratio Gy
+   ├─► [src/vision/feature_extractor.py: compute_iris_gaze_2d() & associate_hands_and_phones()]
+   │   └─ Computes 2D iris ratios (Gx, Gy) and assigns hands/phones to nearest face
    │
    ├─► [src/data/feature_contract.py: adapt_runtime_landmarks()]
-   │   └─ Maps landmarks into exact 16-feature dictionary
+   │   └─ Maps multimodal signals into exact 29-feature dictionary
    │
    ├─► [src/analytics/tracking.py: FaceTracker]
    │   ├─ assign_tracks(): Matches bounding boxes via IoU ≥ 0.20
@@ -157,14 +155,14 @@ Camera Frame (BGR Image)
 The examiner will ask you to make a live change to the running code. Practice these four exact modifications:
 
 ### Drill 1: Change the Confidence Threshold in Settings
-- **Task:** "Increase the system confidence threshold from 0.52 to 0.70."
+- **Task:** "Increase the system confidence threshold from 0.60 to 0.75."
 - **File:** `config/settings.yaml` (Line 6)
 - **Edit:**
   ```yaml
   runtime:
-    confidence_threshold: 0.70  # Changed from 0.52
+    confidence_threshold: 0.75  # Changed from 0.60
   ```
-- **Verification:** Refresh Streamlit; observe the threshold metric updates to `0.70` on the UI.
+- **Verification:** Refresh Streamlit; observe the threshold metric updates to `0.75` on the UI.
 
 ---
 

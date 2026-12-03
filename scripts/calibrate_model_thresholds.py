@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,7 +55,7 @@ def calibrate_and_save(
 
     sweep_results = []
     # Test sweep of thresholds
-    for conf_th in [0.50, 0.52, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80]:
+    for conf_th in [0.50, 0.52, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85]:
         accepted = records[(records["confidence"] >= conf_th) & (records["quality_score"] >= 0.50)]
         if len(accepted) == 0:
             continue
@@ -72,15 +73,16 @@ def calibrate_and_save(
             "total_count": int(len(records)),
         })
 
-    # Recommended operational threshold balances high F1 (>0.82) with high coverage (>80%)
+    # Recommended operational threshold balances high F1 (>0.92) with high coverage (>=80%)
     recommended = next((item for item in sweep_results if item["confidence_threshold"] == 0.60), sweep_results[0])
 
     manifest = {
-        "calibrated_on": "2026-11-23",
+        "calibrated_on": date.today().isoformat(),
         "method": "holdout_validation_grid_search",
         "validation_samples": int(len(records)),
         "recommended_confidence_threshold": recommended["confidence_threshold"],
         "recommended_min_quality_score": 0.50,
+        "accuracy": recommended["accuracy"],
         "macro_f1": recommended["macro_f1"],
         "balanced_accuracy": recommended["balanced_accuracy"],
         "coverage": recommended["coverage"],

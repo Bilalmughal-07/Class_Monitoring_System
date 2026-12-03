@@ -21,6 +21,8 @@ from src.live_camera.processor import LiveCameraProcessor, LiveRecordingState, L
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
 LANDMARKER_PATH = ROOT / "models" / "face_landmarker.task"
+HAND_LANDMARKER_PATH = ROOT / "models" / "hand_landmarker.task"
+OBJECT_DETECTOR_PATH = ROOT / "models" / "efficientdet_lite0.tflite"
 settings = load_settings(ROOT / "config" / "settings.yaml")
 
 # Public STUN servers for robust cloud and cross-network WebRTC streaming
@@ -106,6 +108,8 @@ def create_processor() -> LiveCameraProcessor:
             settings=settings,
             stats=stats,
             recording=recording,
+            hand_landmarker_path=HAND_LANDMARKER_PATH,
+            object_detector_path=OBJECT_DETECTOR_PATH,
         )
     except Exception as exc:
         stats.record_error(f"Processor initialization failed: {type(exc).__name__}: {exc}")

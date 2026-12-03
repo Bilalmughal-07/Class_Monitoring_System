@@ -30,7 +30,11 @@ from src.config import Settings
 from src.data.feature_contract import FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
 from src.vision.feature_extractor import extract_frame_features
-from src.vision.landmarker import FaceLandmarkerRunner
+from src.vision.landmarker import (
+    FaceLandmarkerRunner,
+    HandLandmarkerRunner,
+    ObjectDetectorRunner,
+)
 
 
 @dataclass(frozen=True)
@@ -325,6 +329,8 @@ class LiveCameraProcessor(VideoProcessorBase):
         settings: Settings,
         stats: LiveStats,
         recording: LiveRecordingState | None = None,
+        hand_landmarker_path: str | Path | None = None,
+        object_detector_path: str | Path | None = None,
     ) -> None:
         self.settings = settings
         self.stats = stats
@@ -343,6 +349,29 @@ class LiveCameraProcessor(VideoProcessorBase):
             num_faces=settings.live.max_faces,
         )
         self.landmarker.__enter__()
+
+        resolved_hand = (
+            Path(hand_landmarker_path)
+            if hand_landmarker_path is not None
+            else Path(landmarker_path).with_name("hand_landmarker.task")
+        )
+        self.hand_landmarker: HandLandmarkerRunner | None = None
+        if resolved_hand.exists():
+            self.hand_landmarker = HandLandmarkerRunner(
+                resolved_hand,
+                num_hands=min(8, max(2, settings.live.max_faces * 2)),
+            )
+            self.hand_landmarker.__enter__()
+
+        resolved_obj = (
+            Path(object_detector_path)
+            if object_detector_path is not None
+            else Path(landmarker_path).with_name("efficientdet_lite0.tflite")
+        )
+        self.object_detector: ObjectDetectorRunner | None = None
+        if resolved_obj.exists():
+            self.object_detector = ObjectDetectorRunner(resolved_obj)
+            self.object_detector.__enter__()
         self.last_timestamp_ms = -1
         self.track_timeout_ms = max(1500, int(3000 / settings.live.inference_fps))
         self.tracker = FaceTracker(track_timeout_ms=self.track_timeout_ms)
@@ -400,7 +429,7 @@ class LiveCameraProcessor(VideoProcessorBase):
                     self.stats.record_error(f"{type(exc).__name__}: {exc}")
 
     def _feature_frame(self, observations: list[dict[str, Any]]) -> pd.DataFrame:
-        """Build a strict 16-column frame, applying track-level neutral calibration."""
+        """Build a strict contract-aligned DataFrame with neutral pose calibration."""
 
         rows: list[list[float]] = []
         for observation in observations:
@@ -421,10 +450,16 @@ class LiveCameraProcessor(VideoProcessorBase):
 
     def _run_inference(self, image: Any, timestamp_ms: int, started_at: float) -> None:
         inference_image = _resize_for_inference(image, self.settings.live.display_width)
+        extract_kwargs: dict[str, Any] = {}
+        if self.hand_landmarker is not None:
+            extract_kwargs["hand_landmarker"] = self.hand_landmarker
+        if self.object_detector is not None:
+            extract_kwargs["object_detector"] = self.object_detector
         observations = extract_frame_features(
             inference_image,
             timestamp_ms=timestamp_ms,
             landmarker=self.landmarker,
+            **extract_kwargs,
         )
         self.tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
 
@@ -480,6 +515,8 @@ class LiveCameraProcessor(VideoProcessorBase):
                     previous_prediction=track.last_prediction,
                     baseline_yaw=track.baseline_yaw,
                     baseline_pitch=track.baseline_pitch,
+                    phone_present=bool(observation.get("phone_present", False)),
+                    phone_conf=float(observation.get("phone_conf", 0.0)),
                 )
                 self.tracker.record_prediction(t_id, prediction, confidence)
             else:
@@ -559,10 +596,12 @@ class LiveCameraProcessor(VideoProcessorBase):
                 worker.join(timeout=2.0)
             if self.recording is not None:
                 self.recording.stop()
-            try:
-                self.landmarker.__exit__(None, None, None)
-            except Exception:
-                pass
+            for runner in (self.landmarker, self.hand_landmarker, self.object_detector):
+                if runner is not None:
+                    try:
+                        runner.__exit__(None, None, None)
+                    except Exception:
+                        pass
 
     def on_ended(self) -> None:
         """Release resources when streamlit-webrtc ends the input track."""

@@ -217,3 +217,20 @@ def test_face_quality_sharpness_with_blur():
     assert not blurred_quality.accepted
     assert blurred_quality.reason == "face_motion_blurred"
 
+
+def test_behavioral_gate_phone_detected_overrides_to_inattentive():
+    pred, conf, reason = classify_probability_with_reason(
+        0.78,
+        quality_score=0.90,
+        confidence_threshold=0.52,
+        ear=0.28,
+        head_yaw=1.0,
+        head_pitch=0.0,
+        iris_gaze=0.50,
+        phone_present=True,
+        phone_conf=0.82,
+    )
+    assert pred == "Inattentive"
+    assert conf >= 0.80
+    assert "Cell phone detected" in reason
+

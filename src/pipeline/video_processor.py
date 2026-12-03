@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import fmean
@@ -18,7 +19,11 @@ from src.config import Settings
 from src.data.feature_contract import FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
 from src.vision.feature_extractor import extract_frame_features
-from src.vision.landmarker import FaceLandmarkerRunner
+from src.vision.landmarker import (
+    FaceLandmarkerRunner,
+    HandLandmarkerRunner,
+    ObjectDetectorRunner,
+)
 
 PREDICTION_COLUMNS = [
     "video_name",
@@ -458,6 +463,19 @@ def _draw_annotation(frame: Any, annotation: dict[str, Any], width: int, height:
         )
 
 
+def _resolve_optional_model(
+    explicit_path: str | Path | None,
+    face_landmarker_path: str | Path,
+    default_filename: str,
+) -> Path | None:
+    """Resolve optional sibling MediaPipe task/tflite models when present on disk."""
+    if explicit_path is not None:
+        candidate = Path(explicit_path)
+        return candidate if candidate.exists() else None
+    sibling = Path(face_landmarker_path).with_name(default_filename)
+    return sibling if sibling.exists() else None
+
+
 def process_video(
     input_path: str | Path,
     *,
@@ -467,6 +485,8 @@ def process_video(
     output_video: str | Path,
     output_csv: str | Path,
     output_manifest: str | Path,
+    hand_landmarker_path: str | Path | None = None,
+    object_detector_path: str | Path | None = None,
     progress_callback: Callable[[float], None] | None = None,
 ) -> VideoProcessResult:
     """Process a complete video without persisting identity across runs."""
@@ -483,6 +503,18 @@ def process_video(
     manifest_file.parent.mkdir(parents=True, exist_ok=True)
 
     model = joblib.load(model_path)
+    model_feature_names = tuple(str(name) for name in getattr(model, "feature_names_in_", ()))
+    if model_feature_names and model_feature_names != FEATURE_NAMES:
+        raise ValueError(
+            "Saved model feature schema does not match runtime contract. "
+            "Retrain the model or call ensure_system_assets()."
+        )
+    resolved_hand = _resolve_optional_model(
+        hand_landmarker_path, landmarker_path, "hand_landmarker.task"
+    )
+    resolved_obj = _resolve_optional_model(
+        object_detector_path, landmarker_path, "efficientdet_lite0.tflite"
+    )
     metadata = read_video_metadata(input_file)
     capture = cv2.VideoCapture(str(input_file))
     sample_every = max(1, round(metadata.fps / settings.runtime.frame_sampling_fps))
@@ -506,7 +538,18 @@ def process_video(
     tracker = FaceTracker(track_timeout_ms=track_timeout_ms)
 
     try:
-        with FaceLandmarkerRunner(landmarker_path) as landmarker:
+        with ExitStack() as stack:
+            landmarker = stack.enter_context(FaceLandmarkerRunner(landmarker_path))
+            hand_landmarker = (
+                stack.enter_context(HandLandmarkerRunner(resolved_hand))
+                if resolved_hand is not None
+                else None
+            )
+            object_detector = (
+                stack.enter_context(ObjectDetectorRunner(resolved_obj))
+                if resolved_obj is not None
+                else None
+            )
             while True:
                 ok, frame = capture.read()
                 if not ok:
@@ -515,10 +558,16 @@ def process_video(
                 timestamp_ms = int(round(frame_index * 1000 / metadata.fps))
                 if frame_index % sample_every == 0:
                     sampled_frames += 1
+                    extract_kwargs: dict[str, Any] = {}
+                    if hand_landmarker is not None:
+                        extract_kwargs["hand_landmarker"] = hand_landmarker
+                    if object_detector is not None:
+                        extract_kwargs["object_detector"] = object_detector
                     observations = extract_frame_features(
                         frame,
                         timestamp_ms=timestamp_ms,
                         landmarker=landmarker,
+                        **extract_kwargs,
                     )
                     tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
                     last_annotations = []
@@ -574,6 +623,8 @@ def process_video(
                                     previous_prediction=track.last_prediction,
                                     baseline_yaw=track.baseline_yaw,
                                     baseline_pitch=track.baseline_pitch,
+                                    phone_present=bool(observation.get("phone_present", False)),
+                                    phone_conf=float(observation.get("phone_conf", 0.0)),
                                 )
                             )
                             tracker.record_prediction(track.track_id, prediction, confidence)

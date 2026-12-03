@@ -11,17 +11,20 @@ from typing import Any
 
 import joblib
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
+    auc,
     balanced_accuracy_score,
     brier_score_loss,
     classification_report,
     confusion_matrix,
     f1_score,
     log_loss,
+    precision_recall_curve,
+    roc_curve,
 )
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
@@ -64,10 +67,14 @@ def _pipeline(model: Any) -> Pipeline:
 
 
 def _metrics(y_true: pd.Series, y_pred: Any, probabilities: Any) -> dict[str, Any]:
+    fpr, tpr, _ = roc_curve(y_true, probabilities[:, 1])
+    precision, recall, _ = precision_recall_curve(y_true, probabilities[:, 1])
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "balanced_accuracy": float(balanced_accuracy_score(y_true, y_pred)),
         "macro_f1": float(f1_score(y_true, y_pred, average="macro")),
+        "roc_auc": float(auc(fpr, tpr)),
+        "pr_auc": float(auc(recall, precision)),
         "classification_report": classification_report(
             y_true,
             y_pred,
@@ -103,8 +110,8 @@ def train_and_save(
     target = target.astype(int)
     if not set(target.unique()).issubset(set(LABEL_NAMES)):
         raise ValueError(f"Unexpected target values: {sorted(target.unique())}")
-    if len(FEATURE_NAMES) != 16:
-        raise ValueError(f"Model A requires exactly 16 features, received {len(FEATURE_NAMES)}")
+    if len(FEATURE_NAMES) != 29:
+        raise ValueError(f"Option A model requires 29 features, received {len(FEATURE_NAMES)}")
 
     x_train, x_test, y_train, y_test = train_test_split(
         features,
@@ -126,6 +133,14 @@ def train_and_save(
                 class_weight="balanced",
                 random_state=random_state,
                 n_jobs=-1,
+            )
+        ),
+        "hist_gradient_boosting": _pipeline(
+            HistGradientBoostingClassifier(
+                max_iter=300,
+                max_depth=8,
+                learning_rate=0.06,
+                random_state=random_state,
             )
         ),
     }
@@ -201,9 +216,9 @@ def train_and_save(
             "is unavailable.",
             "Metrics are internal processed-feature metrics, not classroom-video "
             "generalization metrics.",
-            "The feature adapter excludes hand, phone, gaze, pupil, and categorical head-pose "
-            "modules; "
-            "only numeric pose angles are included.",
+            "The feature contract aligns face geometry, pose angles, iris pupils, screen gaze, "
+            "hand presence/interaction, and phone cues across Mendeley and MediaPipe; raw pixel "
+            "frame locations and categorical labels remain excluded.",
             HEAD_POSE_EXTRACTION_NOTE,
         ],
     }

@@ -16,6 +16,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("input", type=Path)
     parser.add_argument("--landmarker", type=Path, default=Path("models/face_landmarker.task"))
+    parser.add_argument(
+        "--hand-landmarker", type=Path, default=Path("models/hand_landmarker.task")
+    )
+    parser.add_argument(
+        "--object-detector", type=Path, default=Path("models/efficientdet_lite0.tflite")
+    )
     parser.add_argument("--model", type=Path, default=Path("models/attentiveness_pipeline.joblib"))
     parser.add_argument("--output-dir", type=Path, default=Path("reports/runs/latest"))
     args = parser.parse_args()
@@ -28,6 +34,8 @@ def main() -> None:
         output_video=args.output_dir / "annotated.mp4",
         output_csv=args.output_dir / "predictions.csv",
         output_manifest=args.output_dir / "manifest.json",
+        hand_landmarker_path=args.hand_landmarker,
+        object_detector_path=args.object_detector,
     )
     print(result.output_video)
     print(result.preview_image)

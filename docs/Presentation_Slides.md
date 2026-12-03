@@ -66,19 +66,13 @@
 
 ---
 
-### Slide 6: The Frozen 16-Feature Contract
-- **Ensuring Zero Training-Serving Skew:**
-  - The model accepts exactly 16 derived features in strict order:
-    1. `face_present` (1.0)
-    2. `no_of_face` (Count)
-    3–6. Relative Eye Coordinates (`left_eye_x_rel`, `left_eye_y_rel`, `right_eye_x_rel`, `right_eye_y_rel`)
-    7–8. Relative Nose Coordinates (`nose_tip_x_rel`, `nose_tip_y_rel`)
-    9–10. Relative Mouth Coordinates (`mouth_x_rel`, `mouth_y_rel`)
-    11. `eye_distance_rel` (Normalized inter-ocular distance)
-    12. `nose_mouth_distance_rel` (Normalized vertical face ratio)
-    13. `face_aspect_ratio` (Width / Height)
-    14–16. 3D Pose Angles: `head_pitch`, `head_yaw`, `head_roll` (in degrees)
-  - Features based on pixel dimensions or camera resolution are excluded for scale invariance.
+### Slide 6: The Frozen 29-Feature Multi-Modal Contract (Option A)
+- **Maximizing Accuracy Without Training-Serving Skew:**
+  - Upgraded from the 16-feature baseline (**79.26%**) to a **29-feature MediaPipe multi-modal contract**:
+    - **1–16 (Core Face & Pose):** Presence, count, relative eye/nose/mouth coordinates, `eye_distance_rel`, `nose_mouth_distance_rel`, `face_aspect_ratio`, 3D `head_pitch/yaw/roll`.
+    - **17–21 (Iris & Gaze):** `pupil_left_{x,y}_rel`, `pupil_right_{x,y}_rel` (landmarks 468 & 473), and `gaze_on_screen`.
+    - **22–26 (Hands):** `hand_count`, `left_hand_{x,y}`, `right_hand_{x,y}` via `HandLandmarker`.
+    - **27–29 (Phone Distraction):** `hand_obj_interaction`, `phone_present`, `phone_conf` via `ObjectDetector` (`efficientdet_lite0`).
 
 ---
 
@@ -97,14 +91,15 @@
 ---
 
 ### Slide 8: Machine Learning Core — Model Selection
-- **Random Forest Classifier vs. Logistic Regression:**
-  - Attentiveness features exhibit non-linear geometric dependencies (e.g., small eye distance + downward pitch = sleeping/note-taking; small eye distance + upright pitch = distant student).
-  - Decision trees capture these interaction thresholds naturally.
-- **Model Parameters:**
-  - 100 balanced decision trees (`class_weight="balanced"`).
-  - Gini impurity criterion with square-root feature subsampling ($\sqrt{16} = 4$).
+- **Three-Way Multi-Modal Benchmark (29 Features):**
+  - Attentiveness exhibits strong non-linear cross-modal dependencies (gaze center, pupil location, hand-phone proximity, and 3D pose).
+- **Selected Model Parameters (`RandomForestClassifier`):**
+  - 300 balanced decision trees (`class_weight="balanced"`, `max_depth=16`, `min_samples_leaf=2`).
+  - Gini impurity criterion capturing cross-modal splits cleanly.
 - **Benchmark Results on Internal Holdout:**
-  - Random Forest achieved **79.26% Accuracy** and **0.7922 Macro-F1**, outperforming Logistic Regression (62.61% Accuracy, 0.6213 F1) by **+16.65%**.
+  - **Random Forest (Selected):** **91.75% Accuracy**, **0.9174 Macro-F1** (+12.49% vs. 16-feature model).
+  - **HistGradientBoosting:** **91.59% Accuracy**, **0.9158 Macro-F1**.
+  - **Logistic Regression:** **89.03% Accuracy**, **0.8897 Macro-F1**.
 
 ---
 
@@ -133,28 +128,27 @@
 ---
 
 ### Slide 11: Quantitative Holdout Results & ROC Analysis
-- **Key Metrics Summary (Internal 20% Holdout):**
-  - **Accuracy:** 79.26%
-  - **Balanced Accuracy:** 79.21%
-  - **Macro-F1:** 0.7922
-  - **Attentive F1:** 0.8015 (Precision: 79.7%, Recall: 80.6%)
-  - **Inattentive F1:** 0.7829 (Precision: 78.8%, Recall: 77.8%)
-  - **Brier Score Loss:** 0.1583 | **Log Loss:** 0.4884
+- **Option A Metrics Summary (Internal 20% Holdout, n = 1,249):**
+  - **Accuracy:** **91.75%** (up from 79.26%)
+  - **Balanced Accuracy:** **91.77%**
+  - **Macro-F1:** **0.9174**
+  - **Attentive F1:** **0.9201** (Precision: 92.7%, Recall: 91.4%)
+  - **Inattentive F1:** **0.9148** (Precision: 90.8%, Recall: 92.2%)
+  - **Brier Score Loss:** **0.0784** (down 50.5% from 0.1583) | **Log Loss:** **0.3002**
 - **Separation Quality:**
-  - **ROC-AUC:** **0.865** (Strong true positive vs. false positive separation).
-  - **PR-AUC:** **0.849** (Baseline chance: 0.480).
+  - **ROC-AUC:** **0.9254** (up from 0.8519).
+  - **PR-AUC:** **0.8910** (Baseline chance: 0.480).
 
 ---
 
 ### Slide 12: Empirical Rejection Threshold Calibration
 - **Rejection Gate Sweep (`config/calibration.json`):**
   - `Uncertain` is an application-level rejection state, not counted as inattentive.
-  - At $C_{\text{th}} = 0.52$: Accuracy 79.8%, Coverage 96.3%.
-  - **At $C_{\text{th}} = 0.60$ (Optimal Operational Point):**
-    - **Accuracy: 83.05%**
-    - **Macro-F1: 0.8302**
-    - **Coverage: 80.78%** (1,009 of 1,249 validation samples retained).
-  - Successfully filters ambiguous, low-confidence frames while retaining over 80% of classroom observations.
+  - **At $C_{\text{th}} = 0.60$ (Configured Default):**
+    - **Accuracy: 92.20%** | **Macro-F1: 0.9219**
+    - **Coverage: 98.56%** (1,231 of 1,249 validation samples retained).
+  - **At $C_{\text{th}} = 0.80$:**
+    - **Accuracy: 92.69%** | **Macro-F1: 0.9267** | **Coverage: 89.75%**.
 
 ---
 
@@ -169,12 +163,13 @@
 ---
 
 ### Slide 14: Testing, Reliability & Verification
-- **Automated Testing Suite (43 Passed Unit Tests):**
-  - `test_behavioral_calibration.py` (15 tests): Blink state machine, drowsiness, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
-  - `test_feature_contract.py` (8 tests): Strict schema ordering, missing value preservation.
+- **Automated Testing Suite (46 Passed Unit Tests):**
+  - `test_behavioral_calibration.py` (16 tests): Blink state machine, drowsiness, cell-phone override, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
+  - `test_feature_contract.py` (9 tests): Strict 29-feature schema ordering, missing pose & zero-pupil NaN preservation.
+  - `test_feature_extractor.py` (3 tests): Head pose emission and multi-face spatial hand/phone assignment.
   - `test_live_camera.py` (6 tests): Frame batching, decimation, recording state.
   - `test_video_pipeline.py` (2 tests): Blank video handling, pipeline CSV export.
-  - Quality, head pose, bootstrap, and training tests.
+  - Quality, head pose, bootstrap, calibration, and training tests.
 - **Static Code Analysis:** `ruff check .` passes with **0 errors**; clean bytecode compilation via `compileall`.
 
 ---
@@ -182,8 +177,8 @@
 ### Slide 15: Conclusion & Future Roadmap
 - **Project Achievements:**
   - Delivered a complete, working, privacy-safe attentiveness detection system.
+  - Upgraded to Option A multi-modal MediaPipe vision (`Face` + `Hand` + `Object`), raising accuracy from **79.26% to 91.75%** (**92.20% at 98.56% coverage**).
   - Fixed major training-to-serving 3D pose domain shift and single-frame blink false penalties.
-  - Achieved **83.0% calibrated Macro-F1** and deployed on Streamlit with WebRTC live camera support.
 - **Future Enhancements:**
   - Sequence-to-sequence temporal modeling (GRU/LSTM) on sliding window landmarks.
   - Zoom/Teams browser extension for subtle instructor alerts.

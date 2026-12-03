@@ -1,6 +1,6 @@
 {
-  "trained_on": "2026-11-23",
-  "training_date": "2026-11-23",
+  "trained_on": "2026-12-03",
+  "training_date": "2026-12-03",
   "source_file": "attention_detection_dataset_v3.csv",
   "source_sha256": "b577cb262d35f8b4b31db3bcb4132e82ed09aca0514f430178f3d3959154e685",
   "source_dataset": "Mendeley Students Attention Detection Dataset V3",
@@ -25,9 +25,22 @@
     "face_aspect_ratio",
     "head_pitch",
     "head_yaw",
-    "head_roll"
+    "head_roll",
+    "pupil_left_x_rel",
+    "pupil_left_y_rel",
+    "pupil_right_x_rel",
+    "pupil_right_y_rel",
+    "gaze_on_screen",
+    "hand_count",
+    "left_hand_x",
+    "left_hand_y",
+    "right_hand_x",
+    "right_hand_y",
+    "hand_obj_interaction",
+    "phone_present",
+    "phone_conf"
   ],
-  "feature_count": 16,
+  "feature_count": 29,
   "selected_model": "random_forest",
   "library_versions": {
     "numpy": "2.4.6",
@@ -60,7 +73,7 @@
   "limitations": [
     "The public CSV has no participant/session identifiers, so grouped evaluation is unavailable.",
     "Metrics are internal processed-feature metrics, not classroom-video generalization metrics.",
-    "The feature adapter excludes hand, phone, gaze, pupil, and categorical head-pose modules; only numeric pose angles are included.",
+    "The feature contract aligns face geometry, pose angles, iris pupils, screen gaze, hand presence/interaction, and phone cues across Mendeley and MediaPipe; raw pixel frame locations and categorical labels remain excluded.",
     "Mendeley head-pose columns are dataset-provided features. Runtime head pose is calculated using the project's OpenCV solvePnP implementation. Degree units and feature ordering are aligned, but exact numerical parity must be validated on local data."
   ]
 }

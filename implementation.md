@@ -16,7 +16,7 @@ This document is the single authoritative engineering specification and progress
 ### Instructions for Coding Agents:
 1. **No Hallucinations or Fabricated Metrics:** Never report fictional model accuracy or synthesize test metrics without real data. If ground truth is missing, report the blocker explicitly.
 2. **Strict Privacy Boundary:** Never implement face recognition, student naming, biometric enrollment, or persistent cross-session tracking. All facial detections must remain anonymous temporary processing indexes (`Face 0`, `Face 1`).
-3. **Preserve the Frozen Feature Contract:** Model A requires an exact, ordered 16-feature schema. Never alter feature names, ordering, or units without updating both the training adapter and runtime inference extractor simultaneously.
+3. **Preserve the Frozen Feature Contract:** The active Option A model requires an exact, ordered **29-feature schema** (`FEATURE_NAMES` in `src/data/feature_contract.py`). Never alter feature names, ordering, or units without updating both the training adapter and runtime inference extractor simultaneously.
 4. **Defensive Error Handling:** Ensure all video decoders, landmark extractors, and WebRTC streams handle corrupted frames, missing faces, and extreme poses gracefully without crashing Streamlit.
 5. **Comply with Course Rubrics:** Every phase of work must directly satisfy the 135-mark rubric defined in `Rubrics_SoftwareCategory.md` and avoid the fatal penalty deductions outlined in `AI_Project_Statement.md`.
 
@@ -176,28 +176,11 @@ Any agent working to complete this project must address these six identified lim
         (Video player, annotated preview, interactive charts, CSV exports)
 ```
 
-### 5.1 The Frozen 16-Feature Contract
-The model accepts exactly these 16 features in this strict order:
-```python
-FEATURE_NAMES = (
-    "face_present",            # 1.0 if face detected, 0.0 otherwise
-    "no_of_face",              # Number of visible faces in frame
-    "left_eye_x_rel",          # (landmark[33].x - face_x) / face_w
-    "left_eye_y_rel",          # (landmark[33].y - face_y) / face_h
-    "right_eye_x_rel",         # (landmark[263].x - face_x) / face_w
-    "right_eye_y_rel",         # (landmark[263].y - face_y) / face_h
-    "nose_tip_x_rel",          # (landmark[1].x - face_x) / face_w
-    "nose_tip_y_rel",          # (landmark[1].y - face_y) / face_h
-    "mouth_x_rel",             # (landmark[13].x - face_x) / face_w
-    "mouth_y_rel",             # (landmark[13].y - face_y) / face_h
-    "eye_distance_rel",        # Euclidean distance between eyes / face_w
-    "nose_mouth_distance_rel", # Euclidean distance between nose & mouth / face_h
-    "face_aspect_ratio",       # face_w / face_h
-    "head_pitch",              # Normalized Euler pitch in degrees [-90, +90]
-    "head_yaw",                # Normalized Euler yaw in degrees [-90, +90]
-    "head_roll",               # Normalized Euler roll in degrees [-90, +90]
-)
-```
+### 5.1 The Frozen 29-Feature Multi-Modal Contract (Option A)
+The model accepts exactly 29 features in strict order (`FEATURE_NAMES` in `src/data/feature_contract.py`):
+- **Core Face & Pose Geometry (16):** `face_present`, `no_of_face`, normalized eyes/nose/mouth (`{left_eye,right_eye,nose_tip,mouth}_{x,y}_rel`), `eye_distance_rel`, `nose_mouth_distance_rel`, `face_aspect_ratio`, `head_pitch`, `head_yaw`, `head_roll`.
+- **Multi-Modal Iris, Gaze, Hand & Phone Cues (+13):** `pupil_left_x_rel`, `pupil_left_y_rel`, `pupil_right_x_rel`, `pupil_right_y_rel`, `gaze_on_screen`, `hand_count`, `left_hand_x`, `left_hand_y`, `right_hand_x`, `right_hand_y`, `hand_obj_interaction`, `phone_present`, `phone_conf`.
+MediaPipe runtime execution uses `FaceLandmarkerRunner`, `HandLandmarkerRunner` (`models/hand_landmarker.task`), and `ObjectDetectorRunner` (`models/efficientdet_lite0.tflite`).
 
 ### 5.2 solvePnP 3D Head Pose Normalization
 Head pose is derived using OpenCV's `solvePnP` with a 3D canonical facial model and 6 facial landmarks (nose tip, chin, left eye corner, right eye corner, left mouth corner, right mouth corner).

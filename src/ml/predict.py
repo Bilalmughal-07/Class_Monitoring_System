@@ -40,6 +40,8 @@ def classify_probability_with_reason(
     previous_prediction: str | None = None,
     baseline_yaw: float | None = None,
     baseline_pitch: float | None = None,
+    phone_present: bool = False,
+    phone_conf: float = 0.0,
 ) -> tuple[str, float, str]:
     """Return a class, confidence estimate, and human-readable uncertainty reason."""
 
@@ -98,7 +100,10 @@ def classify_probability_with_reason(
         conf = min(0.95, 0.70 + (norm_pitch - 22.0) * 0.02)
         return "Inattentive", conf, f"Head tilted up ({norm_pitch:+.1f}°)"
 
-    # 5. Gaze overrides (2D horizontal & vertical)
+    # 5. Phone distraction and gaze overrides (multi-modal Option A + 2D iris gaze)
+    if phone_present and phone_conf >= 0.60:
+        conf = min(0.95, max(0.80, float(phone_conf)))
+        return "Inattentive", conf, f"Cell phone detected ({phone_conf * 100:.0f}%)"
     if iris_gaze is not None and (iris_gaze < 0.28 or iris_gaze > 0.72):
         return "Inattentive", 0.80, "Gaze directed away from screen"
     if iris_gaze_v is not None and iris_gaze_v > 0.75:
@@ -108,7 +113,8 @@ def classify_probability_with_reason(
 
     # 6. Behavioral screen-facing calibration
     facing_screen = (
-        (norm_yaw is None or abs(norm_yaw) <= 12.0)
+        not phone_present
+        and (norm_yaw is None or abs(norm_yaw) <= 12.0)
         and (norm_pitch is None or abs(norm_pitch) <= 12.0)
         and (ear is None or ear >= 0.20)
         and (iris_gaze is None or 0.38 <= iris_gaze <= 0.62)

@@ -29,6 +29,19 @@ def test_training_saves_reloadable_artifacts(tmp_path: Path):
                     "head_pitch": 2.0 + label,
                     "head_yaw": -3.0 + offset * 0.1,
                     "head_roll": 1.0,
+                    "pupil_left_x": 25 + offset,
+                    "pupil_left_y": 30,
+                    "pupil_right_x": 75 + offset,
+                    "pupil_right_y": 30,
+                    "gaze_on_screen": 1 - label,
+                    "hand_count": label,
+                    "left_hand_x": 0.3 if label else 0.0,
+                    "left_hand_y": 0.7 if label else 0.0,
+                    "right_hand_x": 0.0,
+                    "right_hand_y": 0.0,
+                    "hand_obj_interaction": label,
+                    "phone_present": label,
+                    "phone_conf": 0.85 if label else 0.0,
                     "label": label,
                 }
             )
@@ -40,13 +53,14 @@ def test_training_saves_reloadable_artifacts(tmp_path: Path):
         metadata_path=tmp_path / "metadata.json",
         metrics_path=tmp_path / "metrics.json",
     )
-    assert result["selected_model"] in {"logistic_regression", "random_forest"}
+    expected_models = {"logistic_regression", "random_forest", "hist_gradient_boosting"}
+    assert result["selected_model"] in expected_models
     assert (tmp_path / "model.joblib").exists()
     assert (tmp_path / "metadata.json").exists()
-    assert set(result["candidates"]) == {"logistic_regression", "random_forest"}
+    assert set(result["candidates"]) == expected_models
     assert "metadata" in result
     assert result["metadata"]["feature_names"] == list(FEATURE_NAMES)
-    assert result["metadata"]["feature_count"] == 16
+    assert result["metadata"]["feature_count"] == 29
     assert result["metadata"]["usable_rows"] == len(rows)
     split = result["metadata"]["split"]
     assert split["train_rows"] + split["test_rows"] == len(rows)

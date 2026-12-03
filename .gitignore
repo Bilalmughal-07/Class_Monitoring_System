@@ -23,7 +23,7 @@ data/processed/*
 models/*.joblib
 models/*.pkl
 models/*.task
-models/*.task
+models/*.tflite
 reports/metrics/*
 reports/figures/*
 reports/runs/*
