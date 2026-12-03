@@ -28,6 +28,14 @@ and hosted live-camera operation have not been verified.
 
 See [TASK_LEDGER.md](TASK_LEDGER.md) for implementation status and [MVP_Agentic_Development_Plan.md](MVP_Agentic_Development_Plan.md) for the acceptance gates.
 
+## Windows quick start
+
+After cloning the repository, double-click `run_project.bat` or run it from Command Prompt. It
+requires Python 3.14 and the Windows Python Launcher (`py`). It creates a virtual environment if
+needed, installs/verifies the dependencies, starts the Streamlit app, and opens it in your default
+browser. The app downloads its public dataset and MediaPipe assets and prepares the model on first
+launch, so an internet connection is required.
+
 ## Clone and reproduce
 
 ```powershell
