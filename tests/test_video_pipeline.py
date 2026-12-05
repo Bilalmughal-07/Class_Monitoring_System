@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import av
 import cv2
 import numpy as np
 import pandas as pd
@@ -45,6 +46,11 @@ def test_blank_video_completes_with_no_predictions(tmp_path: Path):
     assert result.manifest["prediction_count"] == 0
     assert result.manifest["aggregate"]["attentive_rate"] is None
     assert result.output_video.exists()
+    with av.open(str(result.output_video)) as output:
+        video_stream = output.streams.video[0]
+        assert video_stream.codec_context.name == "h264"
+        assert video_stream.codec_context.pix_fmt == "yuv420p"
+        assert video_stream.frames == 3
     assert result.preview_image.exists()
     assert result.window_summary_csv.exists()
     assert result.face_summary_csv.exists()

@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 from contextlib import ExitStack
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from statistics import fmean
 from typing import Any, Callable
 
+import av
 import cv2
 import joblib
 import pandas as pd
@@ -520,17 +522,22 @@ def process_video(
         object_detector_path, landmarker_path, "efficientdet_lite0.tflite"
     )
     metadata = read_video_metadata(input_file)
-    capture = cv2.VideoCapture(str(input_file))
     sample_every = max(1, round(metadata.fps / settings.runtime.frame_sampling_fps))
-    writer = cv2.VideoWriter(
+    frame_rate = Fraction(str(metadata.fps)).limit_denominator(100_000)
+    output_width = metadata.width + metadata.width % 2
+    output_height = metadata.height + metadata.height % 2
+    container = av.open(
         str(video_file),
-        cv2.VideoWriter_fourcc(*"mp4v"),
-        metadata.fps,
-        (metadata.width, metadata.height),
+        mode="w",
+        format="mp4",
+        options={"movflags": "faststart"},
     )
-    if not writer.isOpened():
-        capture.release()
-        raise ValueError(f"Could not create output video: {video_file}")
+    stream = container.add_stream("libx264", rate=frame_rate)
+    stream.width = output_width
+    stream.height = output_height
+    stream.pix_fmt = "yuv420p"
+    stream.options = {"preset": "medium", "crf": "23"}
+    capture = cv2.VideoCapture(str(input_file))
 
     records: list[dict] = []
     frame_stats: list[dict] = []
@@ -666,13 +673,28 @@ def process_video(
 
                 for annotation in last_annotations:
                     _draw_annotation(frame, annotation, metadata.width, metadata.height)
-                writer.write(frame)
+                if frame.shape[1] != output_width or frame.shape[0] != output_height:
+                    frame = cv2.copyMakeBorder(
+                        frame,
+                        0,
+                        output_height - frame.shape[0],
+                        0,
+                        output_width - frame.shape[1],
+                        cv2.BORDER_REPLICATE,
+                    )
+                video_frame = av.VideoFrame.from_ndarray(frame, format="bgr24")
+                video_frame.pts = processed_frames
+                video_frame.time_base = Fraction(1, 1) / frame_rate
+                for packet in stream.encode(video_frame):
+                    container.mux(packet)
                 processed_frames += 1
                 if progress_callback and metadata.frame_count:
                     progress_callback(min(1.0, processed_frames / metadata.frame_count))
+        for packet in stream.encode():
+            container.mux(packet)
     finally:
         capture.release()
-        writer.release()
+        container.close()
 
     preview_image = video_file.with_name("preview.png")
     preview_capture = cv2.VideoCapture(str(video_file))

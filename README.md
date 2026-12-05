@@ -126,6 +126,7 @@ The app accepts MP4, AVI, MOV, and MKV uploads, displays video metadata and prog
 Results, Timeline, Model Evaluation, and Limitations views. Results include the annotated video or
 preview fallback, separate all-observation percentages and reliable-only rates, coverage, per-face
 tables, and downloads for the generated artifacts.
+The analyzed video is encoded as H.264 in MP4 for browser playback and download.
 The uploaded-video predictions CSV includes normalized `sharpness` and native-scale
 `raw_sharpness`. Both the Analyze Video and Live Camera pages expose an experimental sharpness
 cutoff; crops are resized to a 256-pixel longest edge before the normalized score is measured.
