@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from contextlib import ExitStack
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 from statistics import fmean
@@ -93,6 +94,40 @@ class VideoMetadata:
     width: int
     height: int
     duration_seconds: float
+    creation_time: datetime | None
+
+
+def _parse_creation_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def read_video_creation_time(input_path: str | Path) -> datetime | None:
+    """Read an embedded recording creation timestamp, if the container provides one."""
+
+    try:
+        with av.open(str(input_path)) as container:
+            metadata = dict(container.metadata)
+            for stream in container.streams.video:
+                metadata.update(stream.metadata)
+    except av.error.FFmpegError:
+        return None
+    creation_time = next(
+        (
+            value
+            for key, value in metadata.items()
+            if str(key).casefold() == "creation_time"
+        ),
+        None,
+    )
+    return _parse_creation_time(str(creation_time) if creation_time is not None else None)
 
 
 @dataclass(frozen=True)
@@ -122,7 +157,14 @@ def read_video_metadata(input_path: str | Path) -> VideoMetadata:
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
         duration_seconds = frame_count / fps if frame_count else 0.0
-        return VideoMetadata(fps, frame_count, width, height, duration_seconds)
+        return VideoMetadata(
+            fps,
+            frame_count,
+            width,
+            height,
+            duration_seconds,
+            read_video_creation_time(input_path),
+        )
     finally:
         capture.release()
 

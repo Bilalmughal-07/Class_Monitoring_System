@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -12,6 +13,11 @@ import streamlit as st
 
 from src.bootstrap import ensure_system_assets
 from src.config import load_settings
+from src.pipeline.video_groups import (
+    VideoInterval,
+    build_group_timeline,
+    group_overlapping_videos,
+)
 from src.pipeline.video_processor import process_video, read_video_metadata
 from src.vision.quality import DEFAULT_MIN_SHARPNESS, SHARPNESS_REFERENCE_SIZE
 
@@ -238,84 +244,326 @@ with analyze_tab:
             min_quality_score=min_quality_score,
         ),
     )
-    uploaded = st.file_uploader(
+    uploaded_files = st.file_uploader(
         "Upload recorded online-class webcam or video-call footage",
         type=["mp4", "avi", "mov", "mkv"],
+        accept_multiple_files=True,
         help=(
-            "Use consented online-class footage. Raw uploads are written only to a temporary local "
-            "directory during processing."
+            "Use consented online-class footage. Embedded creation timestamps are treated as "
+            "estimated start times; missing or inaccurate times can be overridden."
         ),
     )
-    if uploaded is not None:
-        try:
-            with tempfile.TemporaryDirectory(prefix="attentiveness_metadata_") as metadata_dir:
-                metadata_path = Path(metadata_dir) / Path(uploaded.name).name
-                metadata_path.write_bytes(uploaded.getbuffer())
-                metadata = read_video_metadata(metadata_path)
-            st.subheader("Video information")
-            info_cols = st.columns(5)
-            info_cols[0].metric("File name", uploaded.name)
-            info_cols[1].metric("Duration", _format_duration(metadata.duration_seconds))
-            info_cols[2].metric("Resolution", f"{metadata.width} × {metadata.height}")
-            info_cols[3].metric("Frame rate", f"{metadata.fps:.2f} FPS")
-            info_cols[4].metric("Frames", metadata.frame_count)
-        except ValueError as exc:
-            st.error(f"This video format or codec is not supported: {exc}")
+    if uploaded_files:
+        entries = []
+        metadata_errors = []
+        with tempfile.TemporaryDirectory(prefix="attentiveness_metadata_") as metadata_dir:
+            for index, uploaded_file in enumerate(uploaded_files):
+                metadata_path = Path(metadata_dir) / f"{index}_{Path(uploaded_file.name).name}"
+                metadata_path.write_bytes(uploaded_file.getbuffer())
+                try:
+                    metadata = read_video_metadata(metadata_path)
+                except ValueError as exc:
+                    metadata = None
+                    metadata_errors.append(f"{uploaded_file.name}: {exc}")
+                entries.append(
+                    {
+                        "name": uploaded_file.name,
+                        "upload": uploaded_file,
+                        "metadata": metadata,
+                    }
+                )
+
+        for index, entry in enumerate(entries):
+            metadata = entry["metadata"]
+            if metadata is None:
+                continue
+            embedded_start = metadata.creation_time
+            with st.expander(
+                f"{entry['name']} — recording time",
+                expanded=embedded_start is None,
+            ):
+                if embedded_start is None:
+                    st.warning(
+                        "No embedded creation timestamp was found. This clip will remain a "
+                        "separate item unless you provide its recording start time."
+                    )
+                else:
+                    embedded_utc = embedded_start.astimezone(timezone.utc)
+                    st.write(
+                        "Embedded creation timestamp: "
+                        f"{embedded_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}"
+                    )
+                override = st.checkbox(
+                    "Set or override start time used for grouping",
+                    key=f"recording_time_override_{index}_{entry['name']}",
+                )
+                if override:
+                    default_time = (
+                        embedded_start.astimezone(timezone.utc).replace(tzinfo=None)
+                        if embedded_start is not None
+                        else datetime.now(timezone.utc).replace(
+                            tzinfo=None, second=0, microsecond=0
+                        )
+                    )
+                    selected_time = st.datetime_input(
+                        "Video start time used for grouping (UTC)",
+                        value=default_time,
+                        key=f"recording_time_{index}_{entry['name']}",
+                    )
+                    entry["start_time"] = selected_time.replace(tzinfo=timezone.utc)
+                    entry["time_source"] = "Manual override"
+                else:
+                    entry["start_time"] = embedded_start
+                    entry["time_source"] = (
+                        "Embedded metadata" if embedded_start is not None else "Unavailable"
+                    )
+                entry["duration_seconds"] = metadata.duration_seconds
+                entry["metadata"] = metadata
+
+        for error in metadata_errors:
+            st.error(f"Could not read video metadata: {error}")
+        if not metadata_errors:
+            intervals = [
+                VideoInterval(index, entry["start_time"], entry["duration_seconds"])
+                for index, entry in enumerate(entries)
+            ]
+            groups = group_overlapping_videos(intervals)
+            group_number_by_index = {
+                index: group_number
+                for group_number, group in enumerate(groups, start=1)
+                for index in group
+            }
+            group_size_by_number = {
+                group_number: len(group)
+                for group_number, group in enumerate(groups, start=1)
+            }
+            st.subheader("Uploaded footage")
+            metadata_rows = []
+            for index, entry in enumerate(entries):
+                metadata = entry["metadata"]
+                start = entry["start_time"]
+                group_number = group_number_by_index[index]
+                if start is None:
+                    time_group = "Not grouped — timestamp unavailable"
+                elif group_size_by_number[group_number] > 1:
+                    time_group = f"Group {group_number}"
+                else:
+                    time_group = f"Group {group_number} (single footage)"
+                metadata_rows.append(
+                    {
+                        "Footage": entry["name"],
+                        "Start time used (UTC)": (
+                            start.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+                            if start is not None
+                            else "Unavailable"
+                        ),
+                        "Timestamp source": entry["time_source"],
+                        "Duration": _format_duration(metadata.duration_seconds),
+                        "Resolution": f"{metadata.width} × {metadata.height}",
+                        "Frame rate": f"{metadata.fps:.2f} FPS",
+                        "Time group": time_group,
+                    }
+                )
+            st.dataframe(pd.DataFrame(metadata_rows), width="stretch", hide_index=True)
+            if any(len(group) > 1 for group in groups):
+                st.caption(
+                    "A group is a connected set of clips whose time intervals overlap. "
+                    "Not every clip in a group must overlap every other clip."
+                )
+            st.caption(
+                "Container creation timestamps may be changed by editing or file transfer. "
+                "Timezone-naive embedded timestamps are treated as UTC; verify or override "
+                "timestamps before relying on group alignment."
+            )
         if not MODEL_PATH.exists() or not LANDMARKER_PATH.exists():
             st.error(
                 "Required artifacts are missing. Train the model and download "
                 "models/face_landmarker.task before running inference."
             )
-        elif st.button("Run analysis", type="primary"):
+        elif not metadata_errors and st.button("Run analysis", type="primary"):
             run_dir = Path(tempfile.mkdtemp(prefix="attentiveness_run_"))
-            input_path = run_dir / uploaded.name
-            input_path.write_bytes(uploaded.getbuffer())
-            progress = st.progress(0.0, text="Processing video…")
-
-            def update_progress(value: float) -> None:
-                progress.progress(value, text="Processing video…")
-
             try:
-                result = process_video(
-                    input_path,
-                    landmarker_path=LANDMARKER_PATH,
-                    model_path=MODEL_PATH,
-                    settings=run_settings,
-                    min_sharpness=min_sharpness,
-                    output_video=run_dir / "annotated.mp4",
-                    output_csv=run_dir / "predictions.csv",
-                    output_manifest=run_dir / "manifest.json",
-                    hand_landmarker_path=HAND_LANDMARKER_PATH,
-                    object_detector_path=OBJECT_DETECTOR_PATH,
-                    progress_callback=update_progress,
-                )
-                st.session_state["analysis_result"] = {
-                    "manifest": result.manifest,
-                    "video_path": str(result.output_video),
-                    "preview_path": str(result.preview_image),
-                    "csv_path": str(result.output_csv),
-                    "window_summary_csv": str(result.window_summary_csv),
-                    "face_summary_csv": str(result.face_summary_csv),
-                    "summary_json": str(result.summary_json),
+                progress = st.progress(0.0, text="Processing uploaded footage…")
+                video_results = []
+                for index, entry in enumerate(entries):
+                    input_path = run_dir / f"source_{index + 1}_{Path(entry['name']).name}"
+                    input_path.write_bytes(entry["upload"].getbuffer())
+
+                    def update_progress(value: float, item_index: int = index) -> None:
+                        progress.progress(
+                            (item_index + value) / len(entries),
+                            text=f"Processing footage {item_index + 1} of {len(entries)}…",
+                        )
+
+                    result = process_video(
+                        input_path,
+                        landmarker_path=LANDMARKER_PATH,
+                        model_path=MODEL_PATH,
+                        settings=run_settings,
+                        min_sharpness=min_sharpness,
+                        output_video=run_dir / f"annotated_{index + 1}.mp4",
+                        output_csv=run_dir / f"predictions_{index + 1}.csv",
+                        output_manifest=run_dir / f"manifest_{index + 1}.json",
+                        hand_landmarker_path=HAND_LANDMARKER_PATH,
+                        object_detector_path=OBJECT_DETECTOR_PATH,
+                        progress_callback=update_progress,
+                    )
+                    video_results.append(
+                        {
+                            "name": entry["name"],
+                            "start_time": entry["start_time"],
+                            "duration_seconds": entry["duration_seconds"],
+                            "result": {
+                                "manifest": result.manifest,
+                                "video_path": str(result.output_video),
+                                "preview_path": str(result.preview_image),
+                                "csv_path": str(result.output_csv),
+                                "window_summary_csv": str(result.window_summary_csv),
+                                "face_summary_csv": str(result.face_summary_csv),
+                                "summary_json": str(result.summary_json),
+                            },
+                            "observations": [
+                                {
+                                    "timestamp_ms": record["timestamp_ms"],
+                                    "prediction": record["prediction"],
+                                }
+                                for record in result.records
+                            ],
+                        }
+                    )
+                st.session_state["analysis_batch_result"] = {
+                    "videos": video_results,
+                    "groups": groups,
                 }
                 progress.progress(1.0, text="Analysis complete")
-                st.success("Analysis completed. Open the Results or Timeline tab.")
+                st.success(
+                    f"Analysis completed for {len(video_results)} footage item(s). "
+                    "Open Results or Timeline to review individual and overlapping-group results."
+                )
             except Exception as exc:
-                st.error(f"Video analysis failed: {exc}")
+                st.error(f"Video batch analysis failed: {exc}")
 
 with results_tab:
-    stored_result = st.session_state.get("analysis_result")
-    if stored_result:
-        _show_results(stored_result)
+    batch_result = st.session_state.get("analysis_batch_result")
+    if batch_result:
+        video_results = batch_result["videos"]
+        selected_video = st.selectbox(
+            "Individual footage",
+            range(len(video_results)),
+            format_func=lambda index: video_results[index]["name"],
+            key="individual_results_video",
+        )
+        _show_results(video_results[selected_video]["result"])
     else:
-        st.info("Run an analysis from the Analyze Video tab first.")
+        st.info("Upload and analyze footage from the Analyze Video tab first.")
 
 with timeline_tab:
-    stored_result = st.session_state.get("analysis_result")
-    if stored_result:
-        _show_timeline(stored_result)
+    batch_result = st.session_state.get("analysis_batch_result")
+    if batch_result:
+        video_results = batch_result["videos"]
+        time_groups = [
+            (group_number, group)
+            for group_number, group in enumerate(batch_result["groups"], start=1)
+            if all(video_results[index]["start_time"] is not None for index in group)
+        ]
+        if time_groups and len(video_results) > 1:
+            view = st.radio(
+                "Timeline view",
+                ["Individual footage", "Time group"],
+                horizontal=True,
+                key="timeline_view",
+            )
+        else:
+            view = "Individual footage"
+            if len(video_results) > 1:
+                st.info(
+                    "No usable recording timestamps were available for group timelines. "
+                    "Each analyzed video is available individually."
+                )
+        if view == "Individual footage" and len(video_results) > 1 and time_groups:
+            if not any(len(group) > 1 for _, group in time_groups):
+                st.info(
+                    "The timestamped clips form separate time groups; each group contains "
+                    "one footage item."
+                )
+        if view == "Individual footage":
+            selected_video = st.selectbox(
+                "Footage timeline",
+                range(len(video_results)),
+                format_func=lambda index: video_results[index]["name"],
+                key="individual_timeline_video",
+            )
+            _show_timeline(video_results[selected_video]["result"])
+        else:
+            selected_group_position = st.selectbox(
+                "Time group",
+                range(len(time_groups)),
+                format_func=lambda position: (
+                    f"Group {time_groups[position][0]} — "
+                    + ", ".join(
+                        video_results[index]["name"]
+                        for index in time_groups[position][1]
+                    )
+                ),
+                key="timeline_group",
+            )
+            group_number, group_indices = time_groups[selected_group_position]
+            group_timeline = pd.DataFrame(
+                build_group_timeline(
+                    video_results,
+                    group_indices,
+                    window_seconds=settings.runtime.window_seconds,
+                )
+            )
+            if group_timeline.empty:
+                st.info("No timeline windows were generated for this group.")
+            else:
+                total_observations = int(group_timeline["face_observations"].sum())
+                attentive = int(group_timeline["attentive_observations"].sum())
+                inattentive = int(group_timeline["inattentive_observations"].sum())
+                reliable = attentive + inattentive
+                st.subheader(f"Cumulative analysis — Group {group_number}")
+                st.caption(
+                    "Pooled camera-level face observations, not a count of unique people. A person "
+                    "visible in multiple views may contribute more than once. Estimates are visual "
+                    "behavior proxies, not proof of internal attention."
+                )
+                summary_cols = st.columns(3)
+                summary_cols[0].metric(
+                    "Attentive-looking among reliable observations",
+                    _format_rate(100 * attentive / reliable if reliable else None),
+                )
+                summary_cols[1].metric(
+                    "Prediction coverage",
+                    _format_rate(
+                        100 * reliable / total_observations if total_observations else None
+                    ),
+                )
+                summary_cols[2].metric("Face observations", total_observations)
+                group_timeline["chart_time"] = group_timeline["start_time"]
+                st.subheader("Observation distribution by elapsed time")
+                st.area_chart(
+                    group_timeline.set_index("chart_time")[
+                        [
+                            "attentive_percentage",
+                            "inattentive_percentage",
+                            "uncertain_percentage",
+                        ]
+                    ].fillna(0)
+                )
+                st.subheader("Reliable estimate and coverage")
+                st.line_chart(
+                    group_timeline.set_index("chart_time")[
+                        ["attentive_rate_reliable_only", "prediction_coverage"]
+                    ].fillna(0)
+                )
+                st.dataframe(
+                    group_timeline.drop(columns="chart_time"),
+                    width="stretch",
+                    hide_index=True,
+                )
     else:
-        st.info("Run an analysis from the Analyze Video tab first.")
+        st.info("Upload and analyze footage from the Analyze Video tab first.")
 
 with evaluation_tab:
     if METRICS_PATH.exists():

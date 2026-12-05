@@ -122,10 +122,16 @@ python -m compileall -q app.py pages src scripts tests
 streamlit run app.py
 ```
 
-The app accepts MP4, AVI, MOV, and MKV uploads, displays video metadata and progress, and exposes
-Results, Timeline, Model Evaluation, and Limitations views. Results include the annotated video or
-preview fallback, separate all-observation percentages and reliable-only rates, coverage, per-face
-tables, and downloads for the generated artifacts.
+The app accepts one or more MP4, AVI, MOV, or MKV uploads, displays video metadata and progress,
+and exposes Results, Timeline, Model Evaluation, and Limitations views. Each video is analyzed
+individually. Videos with overlapping embedded recording creation times (or user-supplied UTC start times when
+metadata is missing or incorrect) can also be viewed as a cumulative group timeline.
+Creation-time tags may be rewritten during editing or transfer; verify group assignments, and note
+that timezone-naive embedded timestamps are interpreted as UTC.
+Group totals count camera-level face observations, not unique people; a person visible in multiple
+views may contribute more than once. Results include the annotated video or preview fallback,
+separate all-observation percentages and reliable-only rates, coverage, per-face tables, and
+downloads for the generated artifacts.
 The analyzed video is encoded as H.264 in MP4 for browser playback and download.
 The uploaded-video predictions CSV includes normalized `sharpness` and native-scale
 `raw_sharpness`. Both the Analyze Video and Live Camera pages expose an experimental sharpness
