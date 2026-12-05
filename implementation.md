@@ -116,7 +116,7 @@ engineering changes are implemented, while independent validation and deployment
 - **Next action:** Compare both paths on the same recorded inputs and document expected timing/sampling differences.
 
 ### Limitation 10: Face Quality Proxy Based Solely on Bounding Box Area
-- **Status: Partially implemented.** `assess_face_quality()` evaluates landmark validity, bounding-box area, and (for textured crops) Laplacian variance with a default minimum sharpness of 20.0. It does not comprehensively measure exposure/backlighting or calibrated MediaPipe confidence.
+- **Status: Partially implemented.** `assess_face_quality()` evaluates landmark validity, bounding-box area, and Laplacian variance on a face crop resized to a 256-pixel longest edge. The default cutoff of 20 is experimental and can be adjusted per run; the score is not a validated blur or image-quality guarantee. Exposure/backlighting and calibrated MediaPipe confidence are not comprehensively measured.
 - **Next action:** Treat the score as a limited input-quality proxy; add and validate additional signals only if required.
 
 ---
@@ -227,7 +227,8 @@ does **not** implement the weighted scalar $S_{\text{att}}$ proposed in an earli
   landmarks; out-of-range gaze can trigger behavioral overrides.
 - **Phone cue:** A detected phone with confidence at least 0.60 produces an inattentive override.
 - **Image quality:** The quality function checks landmark count/validity and face area, then
-  optionally checks Laplacian variance (default minimum 20.0) on textured crops.
+  optionally checks normalized Laplacian variance on textured crops (256-pixel longest edge;
+  experimental default cutoff 20.0, adjustable in the UI).
 
 The implementation thresholds describe code behavior, not empirically validated classroom
 decision boundaries. Do not present them as proven indicators of attention.
@@ -401,7 +402,7 @@ Class_Monitoring_System/
 │       └── quality.py                  # Face bounding box, blur, and landmark quality scoring
 │   ├── bootstrap.py                    # Verified asset/model bootstrap for app startup
 │   └── config.py                       # Runtime configuration loader and validation
-├── tests/                              # Automated pytest suite (52 tests pass in this workspace)
+├── tests/                              # Automated pytest suite (54 tests pass in this workspace)
 ├── app.py                              # Main Streamlit web application entrypoint
 ├── AI_Project_Statement.md             # Official FAST-NUCES semester project statement
 ├── Rubrics_SoftwareCategory.md         # Official 135-mark evaluation rubric

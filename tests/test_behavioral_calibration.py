@@ -210,12 +210,40 @@ def test_face_quality_sharpness_with_blur():
     sharp_quality = assess_face_quality(landmarks, frame_bgr=img)
     assert sharp_quality.accepted
     assert sharp_quality.sharpness is not None and sharp_quality.sharpness > 50.0
+    assert sharp_quality.raw_sharpness is not None
 
     # Severely blur the image
     blurred_img = cv2.GaussianBlur(img, (31, 31), 0)
     blurred_quality = assess_face_quality(landmarks, frame_bgr=blurred_img, min_sharpness=30.0)
     assert not blurred_quality.accepted
-    assert blurred_quality.reason == "face_motion_blurred"
+    assert blurred_quality.reason == "face_low_sharpness"
+
+
+def test_face_sharpness_is_measured_at_a_consistent_crop_scale():
+    import cv2
+    import numpy as np
+
+    from src.vision.quality import assess_face_quality
+
+    small = np.zeros((1024, 576, 3), dtype=np.uint8)
+    for x in range(10, 566, 8):
+        cv2.line(small, (x, 0), (x, 1023), (255, 255, 255), 3)
+    large = cv2.resize(small, (1080, 1920), interpolation=cv2.INTER_CUBIC)
+    landmarks = [
+        {"x": 0.1 + (index % 20) * 0.04, "y": 0.1 + (index % 20) * 0.04}
+        for index in range(200)
+    ]
+
+    small_quality = assess_face_quality(landmarks, frame_bgr=small)
+    large_quality = assess_face_quality(landmarks, frame_bgr=large)
+
+    assert small_quality.sharpness is not None
+    assert large_quality.sharpness is not None
+    relative_difference = abs(small_quality.sharpness - large_quality.sharpness) / max(
+        small_quality.sharpness,
+        large_quality.sharpness,
+    )
+    assert relative_difference < 0.15
 
 
 def test_behavioral_gate_phone_detected_overrides_to_inattentive():

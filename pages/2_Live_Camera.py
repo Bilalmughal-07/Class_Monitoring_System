@@ -17,6 +17,7 @@ except ModuleNotFoundError:
 from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.live_camera.processor import LiveCameraProcessor, LiveRecordingState, LiveStats
+from src.vision.quality import DEFAULT_MIN_SHARPNESS, SHARPNESS_REFERENCE_SIZE
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
@@ -95,6 +96,18 @@ controls = st.columns(4)
 controls[0].write(f"Confidence threshold: {settings.runtime.confidence_threshold:.2f}")
 controls[1].write(f"Minimum quality: {settings.runtime.min_quality_score:.2f}")
 controls[2].write(f"Recording rate: {settings.live.recording_fps:.1f} FPS")
+min_sharpness = st.slider(
+    "Minimum normalized sharpness",
+    min_value=0.0,
+    max_value=100.0,
+    value=DEFAULT_MIN_SHARPNESS,
+    step=1.0,
+    help=(
+        f"Experimental cutoff after resizing each face crop to a "
+        f"{SHARPNESS_REFERENCE_SIZE}-pixel longest edge. Set to 0 to disable this gate for "
+        "testing."
+    ),
+)
 if controls[3].button("Reset live summary"):
     stats.reset()
     st.rerun()
@@ -110,6 +123,7 @@ def create_processor() -> LiveCameraProcessor:
             recording=recording,
             hand_landmarker_path=HAND_LANDMARKER_PATH,
             object_detector_path=OBJECT_DETECTOR_PATH,
+            min_sharpness=min_sharpness,
         )
     except Exception as exc:
         stats.record_error(f"Processor initialization failed: {type(exc).__name__}: {exc}")

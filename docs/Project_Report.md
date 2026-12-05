@@ -279,7 +279,7 @@ rather than copied into this report:
 - **Feature Contract:** Tests the 29-field extractor schema, 11-field classifier schema, shared synthetic coordinate transformation, zero-pupil missingness, and multi-face hand/phone association.
 - **Boundary & Malformed Inputs:** Tests empty videos, corrupted columns, missing face observations, and extreme head poses.
 - **Behavioral Logic Verification:** Unit tests for blink preservation, sustained drowsiness detection, cell-phone override, vertical gaze down/up, and neutral pose auto-calibration.
-- **Quality & Blur Verification:** Unit tests verifying that Laplacian variance accepts sharp textured frames while rejecting motion-blurred frames.
+- **Quality & Sharpness Verification:** Unit tests verify fixed-scale Laplacian sharpness behavior across resized inputs and rejection below the experimental cutoff; this proxy does not identify motion blur specifically.
 - **Ruff & Static Analysis:** 100% compliance with strict formatting rules (`python -m ruff check .` returns 0 errors).
 - **Bytecode Compilation:** Verified via `python -m compileall -q app.py pages src scripts tests`.
 

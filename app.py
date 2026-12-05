@@ -13,6 +13,7 @@ import streamlit as st
 from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.pipeline.video_processor import process_video, read_video_metadata
+from src.vision.quality import DEFAULT_MIN_SHARPNESS, SHARPNESS_REFERENCE_SIZE
 
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
@@ -216,6 +217,18 @@ with analyze_tab:
         value=float(settings.runtime.min_quality_score),
         step=0.05,
     )
+    min_sharpness = st.slider(
+        "Minimum normalized sharpness",
+        min_value=0.0,
+        max_value=100.0,
+        value=DEFAULT_MIN_SHARPNESS,
+        step=1.0,
+        help=(
+            "Experimental cutoff for Laplacian sharpness after resizing each face crop to a "
+            f"{SHARPNESS_REFERENCE_SIZE}-pixel longest edge. Compare sharpness and raw_sharpness "
+            "in predictions.csv. A value of 0 disables this rejection gate for experimentation."
+        ),
+    )
     run_settings = replace(
         settings,
         runtime=replace(
@@ -268,6 +281,7 @@ with analyze_tab:
                     landmarker_path=LANDMARKER_PATH,
                     model_path=MODEL_PATH,
                     settings=run_settings,
+                    min_sharpness=min_sharpness,
                     output_video=run_dir / "annotated.mp4",
                     output_csv=run_dir / "predictions.csv",
                     output_manifest=run_dir / "manifest.json",

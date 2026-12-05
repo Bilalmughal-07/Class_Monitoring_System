@@ -36,6 +36,7 @@ from src.vision.landmarker import (
     HandLandmarkerRunner,
     ObjectDetectorRunner,
 )
+from src.vision.quality import DEFAULT_MIN_SHARPNESS
 
 
 @dataclass(frozen=True)
@@ -363,10 +364,12 @@ class LiveCameraProcessor(VideoProcessorBase):
         recording: LiveRecordingState | None = None,
         hand_landmarker_path: str | Path | None = None,
         object_detector_path: str | Path | None = None,
+        min_sharpness: float = DEFAULT_MIN_SHARPNESS,
     ) -> None:
         self.settings = settings
         self.stats = stats
         self.recording = recording
+        self.min_sharpness = min_sharpness
         self.model = joblib.load(model_path)
         model_feature_names = tuple(
             str(name) for name in getattr(self.model, "feature_names_in_", ())
@@ -491,6 +494,7 @@ class LiveCameraProcessor(VideoProcessorBase):
             inference_image,
             timestamp_ms=timestamp_ms,
             landmarker=self.landmarker,
+            min_sharpness=self.min_sharpness,
             **extract_kwargs,
         )
         self.tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
@@ -573,7 +577,7 @@ class LiveCameraProcessor(VideoProcessorBase):
             latency_ms=(self.last_inference_completed - started_at) * 1000,
             sharpness_values=[observation.get("sharpness") for observation in observations],
             low_sharpness_faces=sum(
-                observation.get("quality_reason") == "face_motion_blurred"
+                observation.get("quality_reason") == "face_low_sharpness"
                 for observation in observations
             ),
         )

@@ -24,6 +24,7 @@ from src.vision.landmarker import (
     HandLandmarkerRunner,
     ObjectDetectorRunner,
 )
+from src.vision.quality import DEFAULT_MIN_SHARPNESS
 
 PREDICTION_COLUMNS = [
     "video_name",
@@ -41,6 +42,7 @@ PREDICTION_COLUMNS = [
     "prediction",
     "quality_score",
     "sharpness",
+    "raw_sharpness",
     "quality_reason",
     "uncertain_reason",
     "included_in_aggregate",
@@ -488,6 +490,7 @@ def process_video(
     output_manifest: str | Path,
     hand_landmarker_path: str | Path | None = None,
     object_detector_path: str | Path | None = None,
+    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
     progress_callback: Callable[[float], None] | None = None,
 ) -> VideoProcessResult:
     """Process a complete video without persisting identity across runs."""
@@ -568,6 +571,7 @@ def process_video(
                         frame,
                         timestamp_ms=timestamp_ms,
                         landmarker=landmarker,
+                        min_sharpness=min_sharpness,
                         **extract_kwargs,
                     )
                     tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
@@ -651,6 +655,7 @@ def process_video(
                             "prediction": prediction,
                             "quality_score": observation["quality_score"],
                             "sharpness": observation.get("sharpness"),
+                            "raw_sharpness": observation.get("raw_sharpness"),
                             "quality_reason": observation["quality_reason"],
                             "uncertain_reason": uncertain_reason,
                             "included_in_aggregate": prediction != "Uncertain",

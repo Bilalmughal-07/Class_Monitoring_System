@@ -25,6 +25,7 @@ def test_extractor_emits_runtime_contract_for_valid_face():
     assert tuple(records[0]["features"]) == FEATURE_NAMES
     assert records[0]["quality_reason"] == "ok"
     assert records[0]["sharpness"] is None
+    assert records[0]["raw_sharpness"] is None
     assert records[0]["temporary_face_index"] == 0
     assert records[0]["head_pose_reason"] == "head_pose_unavailable"
     pose_cols = ("head_pitch", "head_yaw", "head_roll")
@@ -41,6 +42,25 @@ def test_extractor_reports_face_crop_sharpness():
 
     assert records[0]["sharpness"] is not None
     assert records[0]["sharpness"] > 20.0
+    assert records[0]["raw_sharpness"] is not None
+
+
+def test_extractor_accepts_configured_sharpness_cutoff():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    for x in range(0, 640, 8):
+        frame[:, x : x + 3] = 255
+
+    records = extract_frame_features(
+        frame_bgr=frame,
+        timestamp_ms=1200,
+        landmarker=FakeLandmarker(),
+        min_sharpness=1e9,
+    )
+
+    assert records[0]["features"] is None
+    assert records[0]["quality_reason"] == "face_low_sharpness"
+    assert records[0]["sharpness"] is not None
+    assert records[0]["raw_sharpness"] is not None
 
 
 def test_extractor_emits_numeric_head_pose_features_for_synthetic_face():

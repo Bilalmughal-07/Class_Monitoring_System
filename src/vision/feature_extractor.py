@@ -7,7 +7,7 @@ from typing import Any, Sequence
 
 from src.data.feature_contract import FEATURE_NAMES, adapt_runtime_landmarks
 from src.vision.head_pose import estimate_head_pose
-from src.vision.quality import assess_face_quality
+from src.vision.quality import DEFAULT_MIN_SHARPNESS, assess_face_quality
 
 
 def _landmark_xy(point: Any) -> tuple[float, float]:
@@ -223,6 +223,7 @@ def extract_frame_features(
     landmarker: Any,
     hand_landmarker: Any = None,
     object_detector: Any = None,
+    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
 ) -> list[dict[str, Any]]:
     """Return one anonymous multi-modal feature record per detected face."""
 
@@ -233,7 +234,14 @@ def extract_frame_features(
         return records
 
     frame_height, frame_width = getattr(frame_bgr, "shape", (0, 0))[:2]
-    qualities = [assess_face_quality(landmarks, frame_bgr=frame_bgr) for landmarks in faces]
+    qualities = [
+        assess_face_quality(
+            landmarks,
+            frame_bgr=frame_bgr,
+            min_sharpness=min_sharpness,
+        )
+        for landmarks in faces
+    ]
     face_bboxes = [q.bbox for q in qualities]
 
     hands: list[Sequence[Any]] = []
@@ -280,6 +288,7 @@ def extract_frame_features(
                     "temporary_face_index": temporary_face_index,
                     "quality_score": quality.score,
                     "sharpness": quality.sharpness,
+                    "raw_sharpness": quality.raw_sharpness,
                     "quality_reason": quality.reason,
                     "bbox": quality.bbox,
                     "head_pose": head_pose.as_dict() if head_pose else None,
@@ -319,6 +328,7 @@ def extract_frame_features(
                 "temporary_face_index": temporary_face_index,
                 "quality_score": quality.score,
                 "sharpness": quality.sharpness,
+                "raw_sharpness": quality.raw_sharpness,
                 "quality_reason": quality.reason,
                 "bbox": quality.bbox,
                 "head_pose": head_pose.as_dict() if head_pose else None,

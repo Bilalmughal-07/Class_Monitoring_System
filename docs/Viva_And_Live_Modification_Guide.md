@@ -115,7 +115,7 @@ Camera Frame (BGR Image)
    │   └─ Extracts 478 face landmarks (incl. iris 468/473), hands, and cell phones
    │
    ├─► [src/vision/quality.py: assess_face_quality()]
-   │   └─ Evaluates BBox area and Laplacian variance: Var(∇² I_crop) < 20.0 (blur check)
+   │   └─ Evaluates BBox area and fixed-scale Laplacian sharpness (user-adjustable experimental cutoff)
    │
    ├─► [src/vision/head_pose.py: estimate_head_pose()]
    │   └─ solvePnP computes normalized Pitch, Yaw, Roll in degrees

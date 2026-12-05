@@ -90,8 +90,8 @@ validation. The project has not verified a public Streamlit deployment.
   - Decomposes Rodrigues rotation matrix into true physical Euler angles (pitch, yaw, roll).
   - Normalizes pitch to $[-90^\circ, +90^\circ]$ to eliminate 180° front-facing ambiguities.
 - **Laplacian Variance Blur Gate:**
-  - Evaluates image sharpness: $\sigma^2 = \text{Var}(\nabla^2 I_{\text{crop}})$.
-  - Rejects motion-blurred frames ($\sigma^2 < 20.0$) as `Uncertain`.
+  - Measures Laplacian sharpness after resizing each face crop to a 256-pixel longest edge.
+  - An experimental, user-adjustable cutoff can reject low-sharpness frames as `Uncertain`.
 
 ---
 
@@ -158,7 +158,7 @@ validation. The project has not verified a public Streamlit deployment.
 ---
 
 ### Slide 14: Testing, Reliability & Verification
-- **Automated Testing Suite (52 tests passed in this workspace):**
+- **Automated Testing Suite (54 tests passed in this workspace):**
   - `test_behavioral_calibration.py` (16 tests): Blink state machine, drowsiness, cell-phone override, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
   - `test_feature_contract.py`: Strict runtime schema ordering, 11-feature model parity, shared coordinate transform, and missing pupil handling.
   - `test_feature_extractor.py` (3 tests): Head pose emission and multi-face spatial hand/phone assignment.

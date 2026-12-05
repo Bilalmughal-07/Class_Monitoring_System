@@ -16,6 +16,11 @@ class FaceQuality:
     reason: str
     bbox: tuple[float, float, float, float]
     sharpness: float | None = None
+    raw_sharpness: float | None = None
+
+
+SHARPNESS_REFERENCE_SIZE = 256
+DEFAULT_MIN_SHARPNESS = 20.0
 
 
 def assess_face_quality(
@@ -24,9 +29,9 @@ def assess_face_quality(
     frame_bgr: Any = None,
     min_bbox_fraction: float = 0.01,
     min_landmarks: int = 100,
-    min_sharpness: float = 20.0,
+    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
 ) -> FaceQuality:
-    """Return a bounded quality score assessing face area, landmark completeness, and blur."""
+    """Assess face visibility and sharpness measured on a normalized-size crop."""
 
     if len(landmarks) < min_landmarks:
         return FaceQuality(0.0, False, "too_few_landmarks", (0.0, 0.0, 0.0, 0.0))
@@ -56,8 +61,9 @@ def assess_face_quality(
     # ranking signal. The model still receives only geometry, not identity.
     base_score = min(1.0, (area / 0.08) ** 0.5)
 
-    # Optional sharpness validation via Laplacian variance on the face crop
+    # Measure sharpness at a common crop scale to reduce resolution-dependent scores.
     sharpness: float | None = None
+    raw_sharpness: float | None = None
     if frame_bgr is not None and getattr(frame_bgr, "shape", None) is not None:
         try:
             h, w = frame_bgr.shape[:2]
@@ -68,18 +74,40 @@ def assess_face_quality(
             if x2 > x1 and y2 > y1:
                 crop = frame_bgr[y1:y2, x1:x2]
                 gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if len(crop.shape) == 3 else crop
-                # Only check sharpness on textured image crops to avoid rejecting flat test frames
                 if int(gray.max()) - int(gray.min()) > 2:
-                    sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+                    raw_sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+                    crop_height, crop_width = gray.shape[:2]
+                    scale = SHARPNESS_REFERENCE_SIZE / max(crop_height, crop_width)
+                    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+                    normalized_size = (
+                        max(1, round(crop_width * scale)),
+                        max(1, round(crop_height * scale)),
+                    )
+                    normalized_gray = cv2.resize(
+                        gray,
+                        normalized_size,
+                        interpolation=interpolation,
+                    )
+                    sharpness = float(
+                        cv2.Laplacian(normalized_gray, cv2.CV_64F).var()
+                    )
                     if sharpness < min_sharpness:
                         return FaceQuality(
                             min(0.40, base_score * 0.5),
                             False,
-                            "face_motion_blurred",
+                            "face_low_sharpness",
                             (min_x, min_y, width, height),
                             sharpness=sharpness,
+                            raw_sharpness=raw_sharpness,
                         )
         except Exception:
             pass
 
-    return FaceQuality(base_score, True, "ok", (min_x, min_y, width, height), sharpness=sharpness)
+    return FaceQuality(
+        base_score,
+        True,
+        "ok",
+        (min_x, min_y, width, height),
+        sharpness=sharpness,
+        raw_sharpness=raw_sharpness,
+    )

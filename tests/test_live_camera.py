@@ -135,8 +135,9 @@ def test_live_processor_batches_valid_faces_and_decimates(
     model = FakeModel()
     features = {name: 0.1 for name in FEATURE_NAMES}
 
-    def fake_extract(frame_bgr, timestamp_ms, landmarker):
+    def fake_extract(frame_bgr, timestamp_ms, landmarker, min_sharpness):
         del frame_bgr, timestamp_ms, landmarker
+        assert min_sharpness == 20.0
         return [
             {
                 "features": features.copy(),
