@@ -30,15 +30,18 @@ def render_workspace_sidebar(
     if st.session_state["selected_workflow"] not in WORKFLOWS:
         st.session_state["selected_workflow"] = "Analyze Video"
 
-    with st.sidebar:
-        st.html(
-            """
-            <div class="workspace-sidebar-brand">
-                <span class="workspace-sidebar-brand-mark">CM</span>
-                <span>CLASS MONITORING</span>
+    st.html(
+        """
+        <div class="workspace-topbar">
+            <div class="workspace-topbar-brand">
+                <span class="workspace-topbar-brand-mark">CM</span>
+                <span>CLASSROOM MONITOR AI</span>
             </div>
-            """
-        )
+        </div>
+        """
+    )
+
+    with st.sidebar:
         section = st.segmented_control(
             "Navigation section",
             ["Pages", "Assets"],

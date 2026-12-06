@@ -187,20 +187,28 @@ def apply_visuvate_theme() -> None:
             padding: 0.75rem 0.65rem 1rem;
         }
 
-        .workspace-sidebar-brand {
+        .workspace-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 3.75rem;
+            margin-bottom: 1.25rem;
+            border-bottom: 1px solid var(--st-border-color);
+        }
+
+        .workspace-topbar-brand {
             display: flex;
             align-items: center;
             gap: 0.65rem;
-            min-height: 2rem;
-            margin: 0.2rem 0 1rem;
             color: var(--visuvate-text-primary);
             font-family: var(--visuvate-font-mono);
-            font-size: 0.68rem;
+            font-size: 0.78rem;
             font-weight: 600;
             letter-spacing: 0.06em;
         }
 
-        .workspace-sidebar-brand-mark {
+        .workspace-topbar-brand-mark {
             display: inline-flex;
             align-items: center;
             justify-content: center;
