@@ -64,9 +64,13 @@ spacing:
 
 Translate the reference's precision design-studio language into a focused analytics workspace:
 near-black planes, restrained white typography, hairline structure, and a single electric-blue
-interaction color. The interface should feel deliberate and engineered, not like a generic
-dashboard assembled from bright cards. Contrast and alignment do most of the visual work; color
-and decoration stay sparse.
+interaction color. A visibly moving blue gradient with a restrained hot-pink glow may sit behind
+the workspace as ambient depth. Let the blue field and pink glow follow separate, irregular,
+smooth paths across the full canvas, with their centers leaving the corners and passing through
+the middle. The motion should feel organic rather than mechanical; it must not compete with charts,
+labels, or the data. Keep the interface deliberate and engineered, not like a generic dashboard
+assembled from bright cards. Contrast and alignment do most of the visual work; color and decoration
+stay sparse.
 
 Use the site's studio-inspector grammar for analysis settings, processing state, and metadata:
 compact section headings, short labels, clearly aligned values, small controls, and thin dividers.
@@ -91,6 +95,7 @@ raw `oklab()` values and many alpha variants.
 | `text_primary` | `#FFFFFF` | Headings, key metrics, and primary content |
 | `text_muted` | `#9A9A9A` | Descriptions, field labels, and secondary navigation |
 | `accent_primary` | `#0099FF` | Primary CTA, active navigation, focus, and selected data emphasis |
+| `ambient_pink` | `#FF3D9A` | Low-opacity background glow only; never a status or interaction color |
 
 ### Primary Foundation
 
@@ -101,10 +106,10 @@ shade.
 
 ### Accent & Interactive
 
-Use `#0099FF` as the one primary accent. Apply it to the most important action, focused inputs,
-active segmented controls/navigation, and small metric highlights. The darker extracted blue
-`#0068AD` may be used for a pressed/hover state only when needed; avoid introducing additional
-accent hues.
+Use `#0099FF` as the one primary interaction accent. Apply it to the most important action,
+focused inputs, active segmented controls/navigation, and small metric highlights. The darker
+extracted blue `#0068AD` may be used for a pressed/hover state only when needed. `#FF3D9A` is
+reserved for a small, translucent ambient gradient and must not signal data, status, or interaction.
 
 ### Typography & Text Hierarchy
 
@@ -180,16 +185,22 @@ with a bright, tabular value.
 - Secondary action: transparent or `#1F1F1F` fill with a 1px hairline border and white label.
 - Icon-only/tertiary action: transparent, compact, and bordered only when it needs a visible hit
   area.
+- A restrained frosted-glass treatment is appropriate for the Streamlit toolbar, sidebar
+  navigation, and buttons: translucent dark/white fills, a crisp hairline edge, and backdrop blur
+  that lets the ambient gradient show through. Keep labels high-contrast and retain a non-blurred
+  fallback; do not apply glass effects to dense data surfaces.
 - Keep CTA height around 40–44px with 18–24px horizontal padding. Avoid oversized marketing
   buttons inside dense analysis tools.
 - Focus must be visible: use an accent outline or ring that is distinguishable from the hairline
-  border. Hover and pressed states should change contrast slightly, not add heavy glow.
+  border. Radio/segmented selections and button states may animate briefly with restrained easing;
+  honor reduced-motion preferences. Hover and pressed states should change contrast slightly, not
+  add heavy glow.
 
 ### Elevation
 
-Use no heavy drop shadows. Separate regions with surface contrast and borders. A very faint,
-localized blue ambient glow may be used behind a top-level hero or selected visualization, but
-never as a substitute for readable boundaries or focus indicators.
+Use no heavy drop shadows. Separate regions with surface contrast and borders. A more visible,
+animated blue ambient gradient with a small hot-pink accent may move behind glass surfaces, but
+never obscure data or substitute for readable boundaries and focus indicators.
 
 ## 5. Layout Principles
 
@@ -264,8 +275,9 @@ and visible focus at every size.
 
 Describe the interface as a **precision analytics studio**: matte black canvas, quiet dark panels,
 hairline dividers, crisp white type, restrained electric-blue focus, oversized but tightly tracked
-metrics, and compact inspector metadata. Keep it functional and information-dense, with no heavy
-shadows and no decorative gradients competing with the data.
+metrics, and compact inspector metadata. Allow separate, irregularly wandering blue and small
+hot-pink ambient glows behind frosted navigation/button surfaces; keep them behind the information
+and use pink only decoratively. Avoid heavy shadows and effects that compete with the data.
 
 ### Color References
 
