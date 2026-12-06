@@ -60,14 +60,16 @@ not an official score prediction; only course evaluators can assign rubric marks
 | **4. Model Implementation** | 15 | Trained Random Forest pipeline with an 11-feature public-data classifier schema and shared runtime transform. | Validate feature semantics on consented independent footage when available. |
 | **5. Model Evaluation** | 12 | Separate validation/test metrics and generated figures exist; RF locked-test macro-F1 is 0.8396 on accepted rows at 83.56% coverage. | No independent online-class video performance result is established. |
 | **6. Streamlit Application** | 20 | Recorded-video application, live WebRTC page, exports, and bootstrap are implemented. | Public deployment and hosted WebRTC operation are unverified. |
-| **7. Testing & Reliability** | 12 | 49 automated tests pass; Ruff and compileall pass. | Camera/network and multi-environment acceptance remain. |
+| **7. Testing & Reliability** | 12 | 67 automated tests pass; Ruff and compileall pass. | Camera/network and multi-environment acceptance remain. |
 | **8–9. Viva & Live Modification** | 20 | Preparation guide and drills exist. | Rehearsal is a team activity; no completion evidence is stored. |
-| **10. Report, Code & Presentation** | 12 | Report and 15-slide content exist in Markdown; source and supporting docs are present. | PDF/PPTX exports and demo recording/link are not in the repository. |
-| **11. Technical Demonstration** | 10 | Offline and live application paths are implemented. | Final classroom demo, permissions, and multi-laptop run need evidence. |
+| **10. Report, Code & Presentation** | 12 | Report and 15-slide content exist in Markdown with exported PDF artifacts; source and supporting docs are present. | Final submission ZIP and live demonstration evidence remain. |
+| **11. Technical Demonstration** | 10 | Offline and live application paths are implemented; the group reports successful multi-laptop checks. | Final classroom demonstration and public deployment evidence remain. |
 
 ### 3.2 Critical Penalty Traps in Course Policy
 The course policy enforces severe automatic deductions:
-- **Missing any Mandatory Deliverable even if one:** **Minus 20%** (Project Report, Presentation Deck, or Video link missing triggers this immediately).
+- The attached project statement requires a single ZIP containing the Path A source code, report,
+  presentation, demonstration readiness, and ML evaluation evidence. It does not itself require
+  a Path A video link; verify any additional video requirement against the separate official rubric.
 - **Application is not working live:** **Minus 20%** (If camera permissions fail or model is missing on demo day).
 - **Multi-Laptop Rule:** *"For the project demo; each member of the group must bring a laptop with the project running in parallel, if not then there will be a 20% deduction."* All 3 members must have a tested local clone running.
 - **Unjustified Scope / Use Case:** **Minus 30%** (Claiming the system "reads minds" or performs "biometric surveillance" violates ethical AI guidelines).
@@ -241,11 +243,11 @@ Any coding agent should execute tasks in this sequence:
 
 ```
 [Implemented: Runtime extraction and public-data classifier baseline]
-  └── 29 runtime features / 11 model inputs -> offline video -> live WebRTC -> 49 passing tests -> figures
+  └── 29 runtime features / 11 model inputs -> offline video -> live WebRTC -> 67 passing tests -> figures
 [Open: External validation]
   └── When consented recordings are available, group by participant/session -> analyze -> report coverage and errors
 [Open: Deployment and demonstration]
-  └── Verify public deployment and hosted WebRTC -> multi-laptop rehearsal
+  └── Public deployment and hosted WebRTC remain; local multi-laptop rehearsal is reported complete
 [Open: Submission packaging]
   └── Export report/slides -> create demo recording/link -> verify required bundle
 ```

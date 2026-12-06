@@ -194,9 +194,10 @@ python scripts/run_video_analysis.py data/raw/your_video.mp4 --output-dir report
 | [docs/Project_Report.md](docs/Project_Report.md) | Detailed project report draft in Markdown |
 | [docs/Presentation_Slides.md](docs/Presentation_Slides.md) | Fifteen-slide presentation content in Markdown |
 | [docs/Viva_And_Live_Modification_Guide.md](docs/Viva_And_Live_Modification_Guide.md) | Viva preparation and live modification drills |
+| [docs/submission_readiness.md](docs/submission_readiness.md) | Final deliverable inventory and remaining manual acceptance checks |
 | [reports/data_audit.md](reports/data_audit.md) | Human-readable Mendeley dataset audit |
 | [AI_Project_Statement.md](AI_Project_Statement.md) | Course-provided project requirements; reference document |
-| [Rubrics_SoftwareCategory.md](Rubrics_SoftwareCategory.md) | Course-provided grading rubric; reference document |
+| [Rubrics_SoftwareCategory.md](Rubrics_SoftwareCategory.md) | Course-provided 135-mark Path A rubric and deduction rules |
 
 ## Data policy
 

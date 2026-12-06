@@ -13,7 +13,6 @@ import yaml
 class RuntimeSettings:
     frame_sampling_fps: float
     window_seconds: float
-    window_overlap_seconds: float
     confidence_threshold: float
     min_quality_score: float
 
@@ -47,8 +46,6 @@ class Settings:
             raise ValueError("frame_sampling_fps must be positive")
         if self.runtime.window_seconds <= 0:
             raise ValueError("window_seconds must be positive")
-        if not 0 <= self.runtime.window_overlap_seconds < self.runtime.window_seconds:
-            raise ValueError("window_overlap_seconds must be >= 0 and less than window_seconds")
         if not 0.5 <= self.runtime.confidence_threshold <= 1:
             raise ValueError("confidence_threshold must be between 0.5 and 1")
         if not 0 <= self.runtime.min_quality_score <= 1:
@@ -91,7 +88,6 @@ def load_settings(path: str | Path = "config/settings.yaml") -> Settings:
         runtime=RuntimeSettings(
             frame_sampling_fps=float(runtime["frame_sampling_fps"]),
             window_seconds=float(runtime["window_seconds"]),
-            window_overlap_seconds=float(runtime["window_overlap_seconds"]),
             confidence_threshold=float(runtime["confidence_threshold"]),
             min_quality_score=float(runtime["min_quality_score"]),
         ),

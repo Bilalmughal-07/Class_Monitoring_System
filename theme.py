@@ -2,11 +2,28 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import streamlit as st
+from streamlit.elements.lib.image_utils import image_to_url
+from streamlit.elements.lib.layout_utils import LayoutConfig
+
+LOGO_PATH = Path(__file__).resolve().parent / "cm-logo.png"
 
 
 def apply_visuvate_theme() -> None:
     """Apply the design tokens and stable-key component styles to the current page."""
+    logo_url = ""
+    if LOGO_PATH.is_file():
+        logo_url = image_to_url(
+            str(LOGO_PATH),
+            layout_config=LayoutConfig(width="content"),
+            clamp=False,
+            channels="RGB",
+            output_format="auto",
+            image_id="classroom-monitor-header-logo",
+        )
+
     st.html(
         """
         <style>
@@ -172,17 +189,27 @@ def apply_visuvate_theme() -> None:
             z-index: 1;
             top: 50%;
             left: 50%;
+            padding: 0.385rem 0 0.385rem 2.2rem;
+            background-image: url("__CLASSROOM_MONITOR_LOGO_URL__");
+            background-repeat: no-repeat;
+            background-position: left center;
+            background-size: 1.55rem 1.55rem;
             color: var(--visuvate-text-primary);
-            content: "CM  Classroom Monitor AI";
+            content: "Classroom Monitor AI";
             font-family: var(--visuvate-font-mono);
             font-size: 0.78rem;
             font-weight: 600;
             letter-spacing: 0.06em;
             line-height: 1;
             pointer-events: none;
-            text-transform: uppercase;
             transform: translate(-50%, -50%);
+            text-transform: uppercase;
             white-space: nowrap;
+        }
+
+        [data-testid="stHeaderLogo"],
+        [data-testid="stSidebarLogo"] {
+            display: none !important;
         }
 
         [data-testid="stToolbar"] {
@@ -698,5 +725,5 @@ def apply_visuvate_theme() -> None:
             }
         }
         </style>
-        """
+        """.replace("__CLASSROOM_MONITOR_LOGO_URL__", logo_url)
     )

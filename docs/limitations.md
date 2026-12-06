@@ -28,8 +28,9 @@
 - Candidate selection and confidence calibration use validation rows. The selected model is
   evaluated on the separate 937-row row-wise test split. Because the source lacks participant/session
   IDs, this still is not an independent participant-level evaluation.
-- No processed run output is currently present under `reports/runs/` beyond its placeholder.
-  Camera-video performance, external accuracy, and final acceptance therefore remain unverified.
+- Local processed run outputs are present under `reports/runs/` and demonstrate pipeline
+  execution, artifact generation, and playback encoding. They are unlabelled and therefore do
+  not establish camera-video accuracy, external accuracy, or final acceptance.
 - Consent, independent annotation agreement, participant/session separation, and a frozen external
   test set must be recorded before reporting local validation metrics.
 
@@ -37,7 +38,8 @@
 
 - Asset bootstrap and public STUN configuration are implemented, but a successful public
   Streamlit Community Cloud deployment has not been verified in this repository.
-- A real camera-enabled browser/WebRTC smoke test and multi-laptop demonstration still require
-  environment-specific verification.
+- Local camera-enabled browser/WebRTC smoke testing and multi-laptop operation have been reported
+  successful by the group. Public Streamlit Community Cloud deployment and hosted-network
+  operation remain unverified.
 - Do not use the system for attendance, grading, discipline, ranking, or individual performance
   decisions. Do not add face recognition, names, biometric templates, or persistent identity.

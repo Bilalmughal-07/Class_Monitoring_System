@@ -10,7 +10,7 @@ python -m ruff check .
 python -m compileall -q app.py pages src scripts tests
 ```
 
-The current suite contains 54 tests. It covers configuration/privacy rules, uncertainty and
+The current suite contains 67 tests. It covers configuration/privacy rules, uncertainty and
 aggregation, the 29-feature runtime schema, 11-feature classifier schema, shared synthetic
 coordinate transformation, missing-value handling, feature extraction, resolution-normalized
 sharpness, and low-sharpness diagnostics,
@@ -18,7 +18,7 @@ multi-face hand/phone association, head pose, quality/blur rejection, tracking a
 calibration, independent model splits/calibration, bootstrap schema checks, live-camera
 processing/recording, and offline video processing. Verified in this workspace with
 `.\.venv\Scripts\python.exe -m pytest -q`:
-`54 passed`.
+`67 passed`.
 
 ## Required manual checks before final MVP claim
 
@@ -35,3 +35,15 @@ processing/recording, and offline video processing. Verified in this workspace w
 7. Test live camera behavior in a camera-enabled browser; unit tests do not prove WebRTC works on
    every network or hosted deployment.
 8. Freeze a consented, independently labeled final-test recording before reporting external metrics.
+
+## Current acceptance status
+
+- Automated repository checks are complete: 67 tests pass, Ruff is clean, and bytecode
+  compilation succeeds.
+- Local Streamlit startup has been verified through the server health endpoint.
+- The group reports that browser camera permissions, WebRTC connectivity, and parallel execution
+  on all group members' laptops were manually checked successfully.
+- Public Streamlit Community Cloud deployment and hosted-network WebRTC behavior remain outside
+  the verified repository evidence.
+- No external accuracy claim is made until a consented, independently labeled online-class
+  recording is available.

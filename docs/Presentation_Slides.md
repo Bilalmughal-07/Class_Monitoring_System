@@ -147,7 +147,7 @@ validation. The project has not verified a public Streamlit deployment.
 
 ---
 
-### Slide 13: Interactive Streamlit Application & Cloud Deployment
+### Slide 13: Interactive Streamlit Application & Deployment Readiness
 - **End-to-End Workflow:**
   - **Recorded Video Processing:** Upload lecture videos $\rightarrow$ Progress tracking $\rightarrow$ Annotated video playback $\rightarrow$ Window summary timeline $\rightarrow$ Per-face breakdown $\rightarrow$ CSV/JSON export.
   - **Live WebRTC Camera:** Configurable target of 30 FPS with bounding box overlays, latency tracker, and optional annotated MP4 session recorder; achieved rate depends on hardware and network and is not a guaranteed 30 FPS.
@@ -158,7 +158,7 @@ validation. The project has not verified a public Streamlit deployment.
 ---
 
 ### Slide 14: Testing, Reliability & Verification
-- **Automated Testing Suite (54 tests passed in this workspace):**
+- **Automated Testing Suite (67 tests passed in this workspace):**
   - `test_behavioral_calibration.py` (16 tests): Blink state machine, drowsiness, cell-phone override, 2D gaze, neutral auto-calibration, Laplacian blur rejection.
   - `test_feature_contract.py`: Strict runtime schema ordering, 11-feature model parity, shared coordinate transform, and missing pupil handling.
   - `test_feature_extractor.py` (3 tests): Head pose emission and multi-face spatial hand/phone assignment.

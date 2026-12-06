@@ -7,8 +7,9 @@
 **Project Category:** Path A — Software-Based Project (Mandatory Machine Learning Core)  
 **Current Target Domain:** Online classes viewed through webcam or video-call footage (recorded uploads or a connected browser webcam). After online-class validation, hybrid classrooms are the next extension and physical classrooms follow; each requires separate validation.
 
-**Artifact status:** This is the detailed report draft in Markdown. Required PDF/DOCX export and
-submission status are not represented by this source file.
+**Artifact status:** This Markdown source is accompanied by exported PDF and DOCX submission
+artifacts in the project deliverables directory. The live demonstration and external camera
+validation remain environment-dependent acceptance gates.
 
 ### Group Details
 - **Eshal Fatima** (Roll No: 24I-3152) — School of Computing, FAST-NUCES Islamabad
@@ -38,7 +39,7 @@ During online lectures, instructors may be presented with many video tiles while
 ### 1.2 Identified Users & Practical Need
 - **Primary Stakeholders:** University professors, secondary school teachers, and teaching assistants delivering online lectures.
 - **Secondary Stakeholders:** Educational researchers and curriculum designers analyzing instructional engagement curves.
-- **Practical Need:** An aggregate, anonymized analytics dashboard displaying temporal visual-behavior trends (e.g., 5-second moving windows) from online-class footage to help instructors reflect on lecture pacing. The output is an observational proxy, not a measure of internal attention or an individual assessment.
+- **Practical Need:** An aggregate, anonymized analytics dashboard displaying temporal visual-behavior trends in non-overlapping 5-second windows from online-class footage to help instructors reflect on lecture pacing. The output is an observational proxy, not a measure of internal attention or an individual assessment.
 
 ### 1.3 System Inputs, Outputs & Core Objectives
 - **System Inputs:** Recorded online-class webcam/video-call footage (MP4, AVI, MKV) or a live webcam stream through the browser via WebRTC. Hybrid and physical-classroom inputs are outside the current scope; consider them only in that order after separate validation.
@@ -120,7 +121,7 @@ To strictly prevent data leakage:
                     └──────────────────┬──────────────────┘
                                        ▼
                        [Feature Contract Transformation]
-                     (29 Ordered Multi-Modal Features)
+              (29 Runtime Features -> 11 Model Inputs)
                                        │
                                        ▼
                      [Anonymous FaceTracker Engine]

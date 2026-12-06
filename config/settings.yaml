@@ -2,7 +2,6 @@ project_name: AI-Based Student Attentiveness Detection
 runtime:
   frame_sampling_fps: 2.0
   window_seconds: 5.0
-  window_overlap_seconds: 1.0
   confidence_threshold: 0.60
   min_quality_score: 0.50
 live:
