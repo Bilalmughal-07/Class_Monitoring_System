@@ -160,10 +160,29 @@ def apply_visuvate_theme() -> None:
         }
 
         [data-testid="stHeader"] {
+            position: relative;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
             background: rgba(0, 0, 0, 0.28) !important;
             backdrop-filter: blur(22px) saturate(1.2);
             -webkit-backdrop-filter: blur(22px) saturate(1.2);
+        }
+
+        [data-testid="stHeader"]::before {
+            position: absolute;
+            z-index: 1;
+            top: 50%;
+            left: 50%;
+            color: var(--visuvate-text-primary);
+            content: "CM  Classroom Monitor AI";
+            font-family: var(--visuvate-font-mono);
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            line-height: 1;
+            pointer-events: none;
+            text-transform: uppercase;
+            transform: translate(-50%, -50%);
+            white-space: nowrap;
         }
 
         [data-testid="stToolbar"] {
@@ -185,45 +204,6 @@ def apply_visuvate_theme() -> None:
 
         [data-testid="stSidebar"] [data-testid="stSidebarContent"] {
             padding: 0.75rem 0.65rem 1rem;
-        }
-
-        .workspace-topbar {
-            position: fixed;
-            z-index: 1001;
-            top: 0;
-            left: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: max-content;
-            min-height: 3.5rem;
-            transform: translateX(-50%);
-            pointer-events: none;
-        }
-
-        .workspace-topbar-brand {
-            display: flex;
-            align-items: center;
-            gap: 0.65rem;
-            color: var(--visuvate-text-primary);
-            font-family: var(--visuvate-font-mono);
-            font-size: 0.78rem;
-            font-weight: 600;
-            letter-spacing: 0.06em;
-            white-space: nowrap;
-        }
-
-        .workspace-topbar-brand-mark {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 1.8rem;
-            height: 1.8rem;
-            border: 1px solid var(--st-border-color);
-            border-radius: 6px;
-            background: var(--visuvate-subtle-surface);
-            color: var(--visuvate-text-primary);
-            letter-spacing: -0.05em;
         }
 
         .st-key-sidebar_navigation_section [role="radiogroup"] {
