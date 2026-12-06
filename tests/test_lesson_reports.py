@@ -96,3 +96,11 @@ def test_aggregate_report_rejects_event_outside_its_group():
 
     with pytest.raises(ValueError, match="within its time group"):
         load_aggregate_report(json.dumps(report))
+
+
+def test_aggregate_report_rejects_invalid_creation_timestamp():
+    report = _report()
+    report["created_at_utc"] = "not-a-timestamp"
+
+    with pytest.raises(ValueError, match="ISO 8601"):
+        load_aggregate_report(json.dumps(report))

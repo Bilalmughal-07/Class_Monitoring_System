@@ -76,6 +76,28 @@ def _format_elapsed(seconds: float) -> str:
     return _format_duration(seconds) or "00:00"
 
 
+def _comparison_report_label(index: int, reports: list[dict]) -> str:
+    report = reports[index]
+    created_at = datetime.fromisoformat(report["created_at_utc"])
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    timestamp = created_at.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    group_count = len(report["groups"])
+    group_label = "time group" if group_count == 1 else "time groups"
+    title = report["lesson_title"]
+    if timestamp not in title:
+        title = f"{title} — {timestamp}"
+    label = f"{title} · {group_count} {group_label}"
+    if sum(
+        other["lesson_title"] == report["lesson_title"]
+        and other["created_at_utc"] == report["created_at_utc"]
+        and len(other["groups"]) == group_count
+        for other in reports
+    ) > 1:
+        label = f"{label} · {report['report_id'][:8]}"
+    return label
+
+
 def _build_aggregate_export(batch: dict, lesson_title: str) -> dict:
     return create_aggregate_report(
         lesson_title=lesson_title,
@@ -1034,6 +1056,7 @@ if workflow_view == "Analyze Video":
                         }
                     )
                 previous_batch = st.session_state.get("analysis_batch_result")
+                created_at_utc = datetime.now(timezone.utc)
                 new_batch = {
                     "videos": video_results,
                     "groups": groups,
@@ -1042,8 +1065,11 @@ if workflow_view == "Analyze Video":
                     "group_offsets": group_offsets,
                     "events": [],
                     "report_id": uuid4().hex,
-                    "created_at_utc": datetime.now(timezone.utc).isoformat(),
-                    "lesson_title": "Lesson analysis",
+                    "created_at_utc": created_at_utc.isoformat(),
+                    "lesson_title": (
+                        "Lesson analysis — "
+                        f"{created_at_utc.strftime('%Y-%m-%d %H:%M:%S UTC')}"
+                    ),
                     "settings": {
                         "frame_sampling_fps": sampling_fps,
                         "window_seconds": settings.runtime.window_seconds,
@@ -1266,7 +1292,7 @@ elif workflow_view == "Compare Lessons":
         selected_reports = st.multiselect(
             "Choose exactly two lesson reports",
             range(len(comparison_reports)),
-            format_func=lambda index: comparison_reports[index]["lesson_title"],
+            format_func=lambda index: _comparison_report_label(index, comparison_reports),
             key="selected_comparison_reports",
         )
         if len(selected_reports) != 2:

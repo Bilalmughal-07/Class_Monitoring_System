@@ -170,6 +170,7 @@ def apply_visuvate_theme() -> None:
             max-width: 1360px;
             padding-top: 2rem;
             padding-bottom: 3rem;
+            margin-bottom: 10rem;
         }
 
         [data-testid="stDecoration"] {

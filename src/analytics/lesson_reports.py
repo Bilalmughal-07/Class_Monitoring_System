@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import math
+from datetime import datetime
 from typing import Any
 
 REPORT_FORMAT = "class-monitoring-aggregate-report"
@@ -136,6 +137,10 @@ def load_aggregate_report(content: str | bytes) -> dict[str, Any]:
         raise ValueError("Aggregate report settings must be an object.")
     if not isinstance(payload.get("created_at_utc"), str):
         raise ValueError("Aggregate report is missing its creation timestamp.")
+    try:
+        datetime.fromisoformat(payload["created_at_utc"])
+    except ValueError as exc:
+        raise ValueError("Aggregate report creation timestamp must be ISO 8601.") from exc
     groups = payload.get("groups")
     if not isinstance(groups, list) or not groups:
         raise ValueError("Aggregate report must contain at least one time group.")
