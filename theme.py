@@ -188,13 +188,17 @@ def apply_visuvate_theme() -> None:
         }
 
         .workspace-topbar {
+            position: fixed;
+            z-index: 1001;
+            top: 0;
+            left: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 100%;
-            min-height: 3.75rem;
-            margin-bottom: 1.25rem;
-            border-bottom: 1px solid var(--st-border-color);
+            width: max-content;
+            min-height: 3.5rem;
+            transform: translateX(-50%);
+            pointer-events: none;
         }
 
         .workspace-topbar-brand {
@@ -206,6 +210,7 @@ def apply_visuvate_theme() -> None:
             font-size: 0.78rem;
             font-weight: 600;
             letter-spacing: 0.06em;
+            white-space: nowrap;
         }
 
         .workspace-topbar-brand-mark {
