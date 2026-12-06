@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from src.pipeline.video_groups import (
     VideoInterval,
     build_group_timeline,
@@ -52,15 +54,32 @@ def test_group_timeline_pools_observations_at_aligned_times():
             "start_time": _time(10),
             "duration_seconds": 120,
             "observations": [
-                {"timestamp_ms": 1000, "prediction": "Attentive"},
+                {
+                    "timestamp_ms": 1000,
+                    "prediction": "Attentive",
+                    "quality_score": 0.8,
+                    "confidence": 0.9,
+                },
                 {"timestamp_ms": 2000, "prediction": "Uncertain"},
+            ],
+            "frames": [
+                {"timestamp_ms": 1000, "usable_faces": 1, "visible_faces": 2},
+                {"timestamp_ms": 2000, "usable_faces": 0, "visible_faces": 1},
             ],
         },
         {
             "start_time": _time(10) + timedelta(seconds=30),
             "duration_seconds": 60,
             "observations": [
-                {"timestamp_ms": 1000, "prediction": "Inattentive"},
+                {
+                    "timestamp_ms": 1000,
+                    "prediction": "Inattentive",
+                    "quality_score": 0.4,
+                    "confidence": 0.7,
+                },
+            ],
+            "frames": [
+                {"timestamp_ms": 1000, "usable_faces": 1, "visible_faces": 1},
             ],
         },
     ]
@@ -74,6 +93,10 @@ def test_group_timeline_pools_observations_at_aligned_times():
     assert rows[0]["inattentive_observations"] == 1
     assert rows[0]["uncertain_observations"] == 1
     assert rows[0]["prediction_coverage"] == 200 / 3
+    assert rows[0]["frames_sampled"] == 3
+    assert rows[0]["frames_without_usable_faces"] == 1
+    assert rows[0]["average_visible_faces"] == 4 / 3
+    assert rows[0]["average_face_quality_score"] == pytest.approx(0.6)
     assert rows[1]["video_sources"] == 2
     assert rows[1]["face_observations"] == 0
 

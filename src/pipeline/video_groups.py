@@ -86,7 +86,18 @@ def build_group_timeline(
     duration = max(clip_ends, default=0.0)
     window_count = ceil(duration / window_seconds) if duration else 0
     counts = [
-        {"attentive": 0, "inattentive": 0, "uncertain": 0}
+        {
+            "attentive": 0,
+            "inattentive": 0,
+            "uncertain": 0,
+            "quality_sum": 0.0,
+            "quality_count": 0,
+            "confidence_sum": 0.0,
+            "confidence_count": 0,
+            "frames_sampled": 0,
+            "frames_with_usable_faces": 0,
+            "visible_faces": 0,
+        }
         for _ in range(window_count)
     ]
 
@@ -97,13 +108,30 @@ def build_group_timeline(
             prediction = str(record["prediction"]).lower()
             if prediction in counts[window_id]:
                 counts[window_id][prediction] += 1
+                quality = record.get("quality_score")
+                if quality is not None:
+                    counts[window_id]["quality_sum"] += float(quality)
+                    counts[window_id]["quality_count"] += 1
+                confidence = record.get("confidence")
+                if confidence is not None:
+                    counts[window_id]["confidence_sum"] += float(confidence)
+                    counts[window_id]["confidence_count"] += 1
+
+        for frame in video.get("frames", []):
+            elapsed = offset + float(frame["timestamp_ms"]) / 1000
+            window_id = min(int(elapsed // window_seconds), window_count - 1)
+            counts[window_id]["frames_sampled"] += 1
+            counts[window_id]["frames_with_usable_faces"] += int(frame["usable_faces"] > 0)
+            counts[window_id]["visible_faces"] += int(frame["visible_faces"])
 
     rows = []
     for window_id, values in enumerate(counts):
         start = window_id * window_seconds
         end = min(duration, start + window_seconds)
-        observations = sum(values.values())
+        observations = values["attentive"] + values["inattentive"] + values["uncertain"]
         reliable = values["attentive"] + values["inattentive"]
+        frames_sampled = values["frames_sampled"]
+        frames_without_usable = frames_sampled - values["frames_with_usable_faces"]
         active_sources = sum(
             offset < end and clip_end > start
             for offset, clip_end in zip(offsets, clip_ends, strict=True)
@@ -120,6 +148,26 @@ def build_group_timeline(
                 "attentive_observations": values["attentive"],
                 "inattentive_observations": values["inattentive"],
                 "uncertain_observations": values["uncertain"],
+                "reliable_observations": reliable,
+                "frames_sampled": frames_sampled,
+                "frames_with_usable_faces": values["frames_with_usable_faces"],
+                "frames_without_usable_faces": frames_without_usable,
+                "frames_with_no_usable_face_percentage": (
+                    100 * frames_without_usable / frames_sampled if frames_sampled else None
+                ),
+                "average_visible_faces": (
+                    values["visible_faces"] / frames_sampled if frames_sampled else None
+                ),
+                "average_face_quality_score": (
+                    values["quality_sum"] / values["quality_count"]
+                    if values["quality_count"]
+                    else None
+                ),
+                "average_confidence": (
+                    values["confidence_sum"] / values["confidence_count"]
+                    if values["confidence_count"]
+                    else None
+                ),
                 "attentive_percentage": (
                     100 * values["attentive"] / observations if observations else None
                 ),

@@ -123,15 +123,20 @@ streamlit run app.py
 ```
 
 The app accepts one or more MP4, AVI, MOV, or MKV uploads, displays video metadata and progress,
-and exposes Results, Timeline, Model Evaluation, and Limitations views. Each video is analyzed
-individually. Videos with overlapping embedded recording creation times (or user-supplied UTC start times when
-metadata is missing or incorrect) can also be viewed as a cumulative group timeline.
-Creation-time tags may be rewritten during editing or transfer; verify group assignments, and note
-that timezone-naive embedded timestamps are interpreted as UTC.
-Group totals count camera-level face observations, not unique people; a person visible in multiple
-views may contribute more than once. Results include the annotated video or preview fallback,
-separate all-observation percentages and reliable-only rates, coverage, per-face tables, and
-downloads for the generated artifacts.
+and exposes Results, Timeline, Teacher Report, Compare Lessons, Model Evaluation, and Limitations
+views. Each video is analyzed individually. Videos with overlapping embedded creation timestamps
+(or user-supplied UTC start times when metadata is missing or incorrect) can also be viewed as a
+cumulative group timeline. Creation-time tags may be rewritten during editing or transfer; verify
+group assignments, and note that timezone-naive embedded timestamps are interpreted as UTC.
+Teachers can add lesson-event markers to timelines, download an aggregate-only JSON/printable HTML
+report, and compare reports imported from previous runs. Existing per-face CSV, per-face summary,
+and annotated-video downloads remain available separately. Group totals count camera-level face
+observations, not unique people; a person visible in multiple views may contribute more than once.
+
+The app has no database or permanent lesson storage. Analysis files are held in a temporary
+server-side directory while the result is active; use **Clear analysis** to remove them. Aggregate
+comparison snapshots and teacher markers remain in app-session memory only. Downloaded reports are
+under the teacher's control and can be re-uploaded later for comparison.
 The analyzed video is encoded as H.264 in MP4 for browser playback and download.
 The uploaded-video predictions CSV includes normalized `sharpness` and native-scale
 `raw_sharpness`. Both the Analyze Video and Live Camera pages expose an experimental sharpness

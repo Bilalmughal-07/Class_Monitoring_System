@@ -1,7 +1,7 @@
 # Implementation Task Ledger
 
-**Status snapshot:** 2026-12-04. The runtime extractor exposes 29 features; the public-data
-classifier uses 11 audited inputs. The local automated suite passes 54 tests. Evaluation uses
+**Status snapshot:** 2026-12-06. The runtime extractor exposes 29 features; the public-data
+classifier uses 11 audited inputs. The local automated suite passes 67 tests. Evaluation uses
 separate train/validation/test rows, but the public dataset has no participant/session IDs or raw
 video. These processed-feature metrics are not online-class video results. Refer to
 `docs/limitations.md` for validation/deployment boundaries. Older verification entries below are
@@ -18,10 +18,11 @@ retained as history and are not the current status.
 | P4-001 | 4 | Train and save public-data classifier | Complete | 11-feature Random Forest pipeline, model metadata, validation metrics, and locked row-wise test metrics | Keep processed-feature results separate from video claims |
 | P5-001 | 5 | Validate on online-class footage | Open | No participant recordings used; public data has no raw video or participant/session IDs | When consented data is available, annotate and split by participant/session |
 | P6-001 | 6 | Build offline video inference | Implemented; prior smoke evidence is historical | CLI and processor generate annotated video, prediction CSV, window/per-face summaries, JSON summary, preview, and manifest; no current run output is present under `reports/runs/` | Re-run and retain a sample manifest, then repeat on labeled footage |
-| P7-001 | 7 | Connect Streamlit to real inference | Implemented in code; previous UI smoke evidence is historical | Upload metadata/progress, Results summary, timeline charts, per-face table, privacy warning, evaluation view, and artifact downloads | Re-run the UI flow in the current environment |
+| P7-001 | 7 | Connect Streamlit to real inference | Implemented; current AppTest smoke verified | Upload metadata/progress, Results summary, timeline charts, per-face table, privacy warning, evaluation view, and artifact downloads | Re-run hosted deployment and camera/network checks |
 | P7-002 | 7 | Add separate live webcam analyzer | Implemented in code | `src/live_camera/processor.py`, `pages/2_Live_Camera.py`, 11-feature model input, temporary tracking, performance counters, optional recording | Run browser/camera and hosted-network smoke tests |
 | P7-003 | 7 | Add behavioral logic and pipeline parity | Implemented in code | Shared tracking, blink state, neutral calibration, 2D gaze, blur quality check, and prediction rules | Validate behavior on independent labeled footage |
-| P7-004 | 7 | Retain multi-modal runtime extraction with audited classifier subset | Complete | 29 runtime features; classifier excludes unverified pose/gaze/hand/phone semantics and uses 11 harmonized face/iris features; 54 tests pass | Evaluate on separately labelled multi-student recordings when consented data is available |
+| P7-004 | 7 | Retain multi-modal runtime extraction with audited classifier subset | Complete | 29 runtime features; classifier excludes unverified pose/gaze/hand/phone semantics and uses 11 harmonized face/iris features; 67 tests pass | Evaluate on separately labelled multi-student recordings when consented data is available |
+| P7-005 | 7 | Add teacher reflection, aggregate reports, and lesson comparison | Implemented; current AppTest smoke verified | Timeline context markers, coverage/quality/frame context, aggregate-only JSON and printable HTML, importable comparisons, and explicit temporary-file cleanup | Validate interpretation and usability with teachers |
 | P8-001 | 8 | Final QA and MVP gate | Open | Unit tests pass; external validation, public deployment, camera/network testing, and final deliverable exports remain unverified | Complete external evaluation and environment-specific acceptance |
 
 ## Current verified snapshot
@@ -33,7 +34,7 @@ retained as history and are not the current status.
   0.8533 at 81.94% coverage, subject to an 80% minimum coverage requirement.
 - Locked test: all-row macro-F1 0.7997; confidence-accepted macro-F1 0.8396 at 83.56% coverage.
   These remain processed-feature metrics, not camera-video evidence.
-- Current test run: `.\.venv\Scripts\python.exe -m pytest -q` → 54 passed; Ruff and compileall pass.
+- Current test run: `.\.venv\Scripts\python.exe -m pytest -q` → 67 passed; Ruff and compileall pass.
 - Evaluation plotting script and four figure files exist locally in `reports/figures/`; generated
   figures are ignored by Git and can be recreated with `python scripts/generate_evaluation_figures.py`.
 - Bootstrap downloads/verifies missing assets and trains/retrains a missing or incompatible model.

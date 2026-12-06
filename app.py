@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
+from src.analytics.lesson_reports import (
+    create_aggregate_report,
+    load_aggregate_report,
+    render_aggregate_html,
+)
 from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.pipeline.video_groups import (
@@ -31,6 +39,10 @@ METRICS_PATH = ROOT / "reports" / "metrics" / "internal_metrics.json"
 st.set_page_config(page_title="Classroom Attentiveness MVP", page_icon="🎓", layout="wide")
 ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
 settings = load_settings(ROOT / "config" / "settings.yaml")
+if "comparison_reports" not in st.session_state:
+    st.session_state["comparison_reports"] = []
+if "comparison_upload_epoch" not in st.session_state:
+    st.session_state["comparison_upload_epoch"] = 0
 
 
 def _format_rate(value: float | None) -> str:
@@ -46,6 +58,40 @@ def _format_duration(seconds: float | None) -> str:
     return (
         f"{hours:02d}:{minutes:02d}:{remainder:02d}" if hours else f"{minutes:02d}:{remainder:02d}"
     )
+
+
+def _format_elapsed(seconds: float) -> str:
+    return _format_duration(seconds) or "00:00"
+
+
+def _build_aggregate_export(batch: dict, lesson_title: str) -> dict:
+    return create_aggregate_report(
+        lesson_title=lesson_title,
+        report_id=batch["report_id"],
+        created_at_utc=batch["created_at_utc"],
+        settings=batch["settings"],
+        groups=[
+            {**group, "lesson_title": lesson_title}
+            for group in batch["group_summaries"]
+        ],
+        events=batch["events"],
+    )
+
+
+def _remove_batch_temp_files(batch: dict) -> None:
+    temp_directory = batch.get("temp_directory")
+    if temp_directory is not None:
+        temp_directory.cleanup()
+        return
+    run_path_value = batch.get("temp_dir")
+    if not run_path_value:
+        return
+    run_path = Path(run_path_value).resolve()
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if run_path.parent != temp_root or not run_path.name.startswith("attentiveness_run_"):
+        raise ValueError("Refusing to remove an unexpected analysis directory.")
+    if run_path.exists():
+        shutil.rmtree(run_path)
 
 
 def _show_results(result: dict) -> None:
@@ -79,6 +125,11 @@ def _show_results(result: dict) -> None:
         _format_rate(summary["attentive_rate_reliable_only"]),
     )
     uncertain_col.metric("Uncertain observations", summary["uncertain_predictions"])
+    st.caption(
+        "Coverage is the share of detected face observations with a reliable prediction. "
+        "Uncertain observations are not counted as attentive or inattentive; these are not "
+        "unique-student estimates."
+    )
     st.subheader("Video summary")
     summary_rows = {
         "Video duration": _format_duration(summary["video_duration_seconds"]),
@@ -158,29 +209,222 @@ def _show_results(result: dict) -> None:
     )
 
 
-def _show_timeline(result: dict) -> None:
-    if "window_summary_csv" not in result:
-        st.warning("Re-run the video to generate the time-window summary.")
-        return
-    timeline = pd.read_csv(result["window_summary_csv"])
+def _render_timeline(
+    timeline: pd.DataFrame,
+    *,
+    batch: dict,
+    group_number: int,
+    offset_seconds: float,
+    duration_seconds: float,
+    form_key: str,
+) -> None:
     if timeline.empty:
         st.info("No time windows were generated for this video.")
         return
-    timeline["chart_time"] = timeline["start_time"]
-    distribution = timeline.set_index("chart_time")[
-        ["attentive_percentage", "inattentive_percentage", "uncertain_percentage"]
-    ].fillna(0)
-    st.subheader("Stacked attentiveness distribution")
-    st.area_chart(distribution)
-    st.subheader("Reliable attentive rate and coverage")
-    st.line_chart(
-        timeline.set_index("chart_time")[
-            ["attentive_rate_reliable_only", "prediction_coverage"]
-        ].fillna(0)
+    observations = int(timeline["face_observations"].fillna(0).sum())
+    attentive = int(timeline["attentive_observations"].fillna(0).sum())
+    inattentive = int(timeline["inattentive_observations"].fillna(0).sum())
+    uncertain = int(timeline["uncertain_observations"].fillna(0).sum())
+    reliable = attentive + inattentive
+    sampled_frames = (
+        int(timeline["frames_sampled"].fillna(0).sum())
+        if "frames_sampled" in timeline
+        else None
     )
-    st.subheader("Visible-face count")
-    st.line_chart(timeline.set_index("chart_time")[["average_visible_faces"]].fillna(0))
+    cols = st.columns(4)
+    cols[0].metric("Face observations", observations)
+    cols[1].metric(
+        "Attentive-looking among reliable",
+        _format_rate(100 * attentive / reliable if reliable else None),
+    )
+    cols[2].metric(
+        "Prediction coverage",
+        _format_rate(100 * reliable / observations if observations else None),
+    )
+    cols[3].metric("Uncertain observations", uncertain)
+    if sampled_frames is not None:
+        no_face_frames = (
+            int(timeline["frames_without_usable_faces"].fillna(0).sum())
+            if "frames_without_usable_faces" in timeline
+            else None
+        )
+        frame_label = "camera frames" if "video_sources" in timeline else "frames"
+        st.caption(
+            f"{sampled_frames} {frame_label} sampled; "
+            f"{no_face_frames if no_face_frames is not None else 'N/A'} had no usable face. "
+            "Coverage is reliable observations divided by all face observations; "
+            "uncertain observations are excluded from the reliable-only rate. "
+            "Rates are observation-weighted, not estimates of unique students."
+        )
+    else:
+        st.caption(
+            "Combined camera-face observations are pooled without cross-camera identity matching; "
+            "the same person may contribute more than once."
+        )
+
+    distribution_figure = go.Figure()
+    for column, label, color in (
+        ("attentive_percentage", "Attentive-looking", "#2878d0"),
+        ("inattentive_percentage", "Inattentive-looking", "#d05b4e"),
+        ("uncertain_percentage", "Uncertain", "#8893a3"),
+    ):
+        distribution_figure.add_trace(
+            go.Scatter(
+                x=timeline["start_time_seconds"],
+                y=timeline[column],
+                mode="lines+markers",
+                name=label,
+                line={"color": color},
+                connectgaps=False,
+            )
+        )
+    _add_event_lines(
+        distribution_figure,
+        batch["events"],
+        group_number=group_number,
+        offset_seconds=offset_seconds,
+        duration_seconds=duration_seconds,
+    )
+    distribution_figure.update_layout(
+        title="Observation distribution by elapsed time",
+        xaxis_title="Elapsed time (seconds)",
+        yaxis_title="Share of face observations (%)",
+        yaxis={"range": [0, 100]},
+        legend={"orientation": "h"},
+    )
+    st.plotly_chart(distribution_figure, width="stretch")
+
+    reliable_figure = go.Figure()
+    for column, label, color in (
+        ("attentive_rate_reliable_only", "Attentive-looking among reliable", "#2878d0"),
+        ("prediction_coverage", "Prediction coverage", "#1a9b79"),
+    ):
+        reliable_figure.add_trace(
+            go.Scatter(
+                x=timeline["start_time_seconds"],
+                y=timeline[column],
+                mode="lines+markers",
+                name=label,
+                line={"color": color},
+                connectgaps=False,
+            )
+        )
+    _add_event_lines(
+        reliable_figure,
+        batch["events"],
+        group_number=group_number,
+        offset_seconds=offset_seconds,
+        duration_seconds=duration_seconds,
+    )
+    reliable_figure.update_layout(
+        title="Reliable estimate and coverage",
+        xaxis_title="Elapsed time (seconds)",
+        yaxis_title="Percentage",
+        yaxis={"range": [0, 100]},
+        legend={"orientation": "h"},
+    )
+    st.plotly_chart(reliable_figure, width="stretch")
     st.dataframe(timeline, width="stretch", hide_index=True)
+    _render_event_editor(
+        batch,
+        group_number=group_number,
+        offset_seconds=offset_seconds,
+        duration_seconds=duration_seconds,
+        form_key=form_key,
+    )
+
+
+def _add_event_lines(
+    figure: go.Figure,
+    events: list[dict],
+    *,
+    group_number: int,
+    offset_seconds: float,
+    duration_seconds: float,
+) -> None:
+    for event in events:
+        if event["group_number"] != group_number:
+            continue
+        elapsed = float(event["elapsed_seconds"]) - offset_seconds
+        if 0 <= elapsed <= duration_seconds:
+            figure.add_vline(
+                x=elapsed,
+                line_dash="dash",
+                line_color="#e89034",
+                annotation_text=event["label"],
+                annotation_position="top",
+            )
+
+
+def _render_event_editor(
+    batch: dict,
+    *,
+    group_number: int,
+    offset_seconds: float,
+    duration_seconds: float,
+    form_key: str,
+) -> None:
+    st.subheader("Lesson reflection events")
+    st.caption(
+        "Markers add teacher-provided context only; they do not change predictions or show that "
+        "an activity caused a trend."
+    )
+    with st.form(f"event_form_{form_key}"):
+        elapsed = st.number_input(
+            "Event time in this timeline (seconds)",
+            min_value=0.0,
+            max_value=max(0.0, duration_seconds),
+            value=0.0,
+            step=10.0,
+            key=f"event_seconds_{form_key}",
+        )
+        category = st.selectbox(
+            "Activity",
+            [
+                "Question/response",
+                "Explanation",
+                "Discussion",
+                "Activity",
+                "Break",
+                "Transition",
+                "Other",
+            ],
+            key=f"event_category_{form_key}",
+        )
+        custom_label = st.text_input(
+            "Custom activity label (optional)",
+            key=f"event_label_{form_key}",
+        )
+        note = st.text_area("Teacher note (optional)", key=f"event_note_{form_key}")
+        submitted = st.form_submit_button("Add event")
+    if submitted:
+        label = custom_label.strip() if category == "Other" and custom_label.strip() else category
+        batch["events"].append(
+            {
+                "event_id": uuid4().hex,
+                "group_number": group_number,
+                "elapsed_seconds": offset_seconds + elapsed,
+                "label": label,
+                "note": note.strip(),
+            }
+        )
+        st.rerun()
+
+    visible_events = []
+    for event in batch["events"]:
+        if event["group_number"] != group_number:
+            continue
+        local_time = float(event["elapsed_seconds"]) - offset_seconds
+        if 0 <= local_time <= duration_seconds:
+            visible_events.append(
+                {
+                    "Time": _format_elapsed(local_time),
+                    "Activity": event["label"],
+                    "Note": event["note"],
+                }
+            )
+    if visible_events:
+        st.dataframe(pd.DataFrame(visible_events), width="stretch", hide_index=True)
 
 
 st.title("AI-Based Student Attentiveness Detection")
@@ -196,8 +440,24 @@ st.warning(
     "It does not perform face recognition, student naming, or persistent identity tracking."
 )
 
-analyze_tab, results_tab, timeline_tab, evaluation_tab, limitations_tab = st.tabs(
-    ["Analyze Video", "Results", "Timeline", "Model Evaluation", "Limitations"]
+(
+    analyze_tab,
+    results_tab,
+    timeline_tab,
+    report_tab,
+    compare_tab,
+    evaluation_tab,
+    limitations_tab,
+) = st.tabs(
+    [
+        "Analyze Video",
+        "Results",
+        "Timeline",
+        "Teacher Report",
+        "Compare Lessons",
+        "Model Evaluation",
+        "Limitations",
+    ]
 )
 
 with analyze_tab:
@@ -381,10 +641,16 @@ with analyze_tab:
                 "models/face_landmarker.task before running inference."
             )
         elif not metadata_errors and st.button("Run analysis", type="primary"):
-            run_dir = Path(tempfile.mkdtemp(prefix="attentiveness_run_"))
+            run_dir = None
+            run_temp_directory = None
             try:
+                run_temp_directory = tempfile.TemporaryDirectory(
+                    prefix="attentiveness_run_"
+                )
+                run_dir = Path(run_temp_directory.name)
                 progress = st.progress(0.0, text="Processing uploaded footage…")
                 video_results = []
+                source_timeline_rows = []
                 for index, entry in enumerate(entries):
                     input_path = run_dir / f"source_{index + 1}_{Path(entry['name']).name}"
                     input_path.write_bytes(entry["upload"].getbuffer())
@@ -408,6 +674,9 @@ with analyze_tab:
                         object_detector_path=OBJECT_DETECTOR_PATH,
                         progress_callback=update_progress,
                     )
+                    source_timeline_rows.append(
+                        json.loads(pd.read_csv(result.window_summary_csv).to_json(orient="records"))
+                    )
                     video_results.append(
                         {
                             "name": entry["name"],
@@ -426,32 +695,129 @@ with analyze_tab:
                                 {
                                     "timestamp_ms": record["timestamp_ms"],
                                     "prediction": record["prediction"],
+                                    "quality_score": record["quality_score"],
+                                    "confidence": record["confidence"],
                                 }
                                 for record in result.records
                             ],
+                            "frames": result.frame_stats,
                         }
                     )
-                st.session_state["analysis_batch_result"] = {
+                group_summaries = []
+                group_for_video = {}
+                group_offsets = {}
+                for group_number, group_indices in enumerate(groups, start=1):
+                    starts = [video_results[index]["start_time"] for index in group_indices]
+                    durations = [
+                        float(video_results[index]["duration_seconds"])
+                        for index in group_indices
+                    ]
+                    can_align = all(start is not None for start in starts) and all(
+                        duration > 0 for duration in durations
+                    )
+                    if can_align:
+                        group_start = min(starts)
+                        offsets = [
+                            (start - group_start).total_seconds()
+                            for start in starts
+                        ]
+                        timeline_rows = build_group_timeline(
+                            video_results,
+                            group_indices,
+                            window_seconds=settings.runtime.window_seconds,
+                        )
+                    else:
+                        offsets = [0.0 for _ in group_indices]
+                        timeline_rows = []
+                        for index in group_indices:
+                            if len(group_indices) != 1:
+                                raise ValueError(
+                                    "A group with multiple clips is missing usable timestamps."
+                                )
+                            timeline_rows = [
+                                {**row, "video_sources": 1}
+                                for row in source_timeline_rows[index]
+                            ]
+                    for index, offset in zip(group_indices, offsets, strict=True):
+                        group_for_video[index] = group_number
+                        group_offsets[index] = offset
+                        video_results[index].pop("observations")
+                        video_results[index].pop("frames")
+                    group_duration = max(
+                        (
+                            offset + float(video_results[index]["duration_seconds"])
+                            for index, offset in zip(group_indices, offsets, strict=True)
+                        ),
+                        default=0.0,
+                    )
+                    group_summaries.append(
+                        {
+                            "group_number": group_number,
+                            "source_count": len(group_indices),
+                            "duration_seconds": group_duration,
+                            "timeline": timeline_rows,
+                        }
+                    )
+                previous_batch = st.session_state.get("analysis_batch_result")
+                new_batch = {
                     "videos": video_results,
                     "groups": groups,
+                    "group_summaries": group_summaries,
+                    "group_for_video": group_for_video,
+                    "group_offsets": group_offsets,
+                    "events": [],
+                    "report_id": uuid4().hex,
+                    "created_at_utc": datetime.now(timezone.utc).isoformat(),
+                    "lesson_title": "Lesson analysis",
+                    "settings": {
+                        "frame_sampling_fps": sampling_fps,
+                        "window_seconds": settings.runtime.window_seconds,
+                        "confidence_threshold": confidence_threshold,
+                        "min_quality_score": min_quality_score,
+                        "min_sharpness": min_sharpness,
+                    },
+                    "temp_dir": str(run_dir),
+                    "temp_directory": run_temp_directory,
                 }
+                if previous_batch:
+                    _remove_batch_temp_files(previous_batch)
+                st.session_state["analysis_batch_result"] = new_batch
                 progress.progress(1.0, text="Analysis complete")
                 st.success(
                     f"Analysis completed for {len(video_results)} footage item(s). "
-                    "Open Results or Timeline to review individual and overlapping-group results."
+                    "Open Results, Timeline, Teacher Report, or Compare Lessons."
                 )
             except Exception as exc:
+                cleanup_error = None
+                if run_temp_directory is not None:
+                    try:
+                        run_temp_directory.cleanup()
+                    except OSError as cleanup_exc:
+                        cleanup_error = cleanup_exc
+                if cleanup_error is not None:
+                    st.error(f"Could not remove failed run's temporary files: {cleanup_error}")
                 st.error(f"Video batch analysis failed: {exc}")
 
 with results_tab:
     batch_result = st.session_state.get("analysis_batch_result")
     if batch_result:
+        if st.button("Clear analysis and remove temporary files", key="clear_analysis"):
+            try:
+                _remove_batch_temp_files(batch_result)
+                st.session_state.pop("analysis_batch_result", None)
+                st.rerun()
+            except OSError as exc:
+                st.error(f"Could not remove temporary analysis files: {exc}")
+        st.caption(
+            "Analysis files remain in a temporary server directory while this result is active. "
+            "Use Clear analysis to remove them; downloaded copies are yours to keep."
+        )
         video_results = batch_result["videos"]
         selected_video = st.selectbox(
             "Individual footage",
             range(len(video_results)),
             format_func=lambda index: video_results[index]["name"],
-            key="individual_results_video",
+            key=f"individual_results_video_{batch_result['report_id']}",
         )
         _show_results(video_results[selected_video]["result"])
     else:
@@ -471,7 +837,7 @@ with timeline_tab:
                 "Timeline view",
                 ["Individual footage", "Time group"],
                 horizontal=True,
-                key="timeline_view",
+                key=f"timeline_view_{batch_result['report_id']}",
             )
         else:
             view = "Individual footage"
@@ -491,9 +857,19 @@ with timeline_tab:
                 "Footage timeline",
                 range(len(video_results)),
                 format_func=lambda index: video_results[index]["name"],
-                key="individual_timeline_video",
+                key=f"individual_timeline_video_{batch_result['report_id']}",
             )
-            _show_timeline(video_results[selected_video]["result"])
+            video = video_results[selected_video]
+            group_number = batch_result["group_for_video"][selected_video]
+            timeline = pd.read_csv(video["result"]["window_summary_csv"])
+            _render_timeline(
+                timeline,
+                batch=batch_result,
+                group_number=group_number,
+                offset_seconds=batch_result["group_offsets"][selected_video],
+                duration_seconds=float(video["duration_seconds"]),
+                form_key=f"{batch_result['report_id']}_video_{selected_video}",
+            )
         else:
             selected_group_position = st.selectbox(
                 "Time group",
@@ -505,65 +881,216 @@ with timeline_tab:
                         for index in time_groups[position][1]
                     )
                 ),
-                key="timeline_group",
+                key=f"timeline_group_{batch_result['report_id']}",
             )
-            group_number, group_indices = time_groups[selected_group_position]
-            group_timeline = pd.DataFrame(
-                build_group_timeline(
-                    video_results,
-                    group_indices,
-                    window_seconds=settings.runtime.window_seconds,
-                )
-            )
+            group_number = time_groups[selected_group_position][0]
+            group_summary = batch_result["group_summaries"][group_number - 1]
+            group_timeline = pd.DataFrame(group_summary["timeline"])
             if group_timeline.empty:
                 st.info("No timeline windows were generated for this group.")
             else:
-                total_observations = int(group_timeline["face_observations"].sum())
-                attentive = int(group_timeline["attentive_observations"].sum())
-                inattentive = int(group_timeline["inattentive_observations"].sum())
-                reliable = attentive + inattentive
                 st.subheader(f"Cumulative analysis — Group {group_number}")
-                st.caption(
-                    "Pooled camera-level face observations, not a count of unique people. A person "
-                    "visible in multiple views may contribute more than once. Estimates are visual "
-                    "behavior proxies, not proof of internal attention."
-                )
-                summary_cols = st.columns(3)
-                summary_cols[0].metric(
-                    "Attentive-looking among reliable observations",
-                    _format_rate(100 * attentive / reliable if reliable else None),
-                )
-                summary_cols[1].metric(
-                    "Prediction coverage",
-                    _format_rate(
-                        100 * reliable / total_observations if total_observations else None
-                    ),
-                )
-                summary_cols[2].metric("Face observations", total_observations)
-                group_timeline["chart_time"] = group_timeline["start_time"]
-                st.subheader("Observation distribution by elapsed time")
-                st.area_chart(
-                    group_timeline.set_index("chart_time")[
-                        [
-                            "attentive_percentage",
-                            "inattentive_percentage",
-                            "uncertain_percentage",
-                        ]
-                    ].fillna(0)
-                )
-                st.subheader("Reliable estimate and coverage")
-                st.line_chart(
-                    group_timeline.set_index("chart_time")[
-                        ["attentive_rate_reliable_only", "prediction_coverage"]
-                    ].fillna(0)
-                )
-                st.dataframe(
-                    group_timeline.drop(columns="chart_time"),
-                    width="stretch",
-                    hide_index=True,
+                _render_timeline(
+                    group_timeline,
+                    batch=batch_result,
+                    group_number=group_number,
+                    offset_seconds=0.0,
+                    duration_seconds=float(group_summary["duration_seconds"]),
+                    form_key=f"{batch_result['report_id']}_group_{group_number}",
                 )
     else:
         st.info("Upload and analyze footage from the Analyze Video tab first.")
+
+with report_tab:
+    batch_result = st.session_state.get("analysis_batch_result")
+    if batch_result:
+        title_key = f"lesson_title_{batch_result['report_id']}"
+        lesson_title = st.text_input(
+            "Lesson title",
+            value=batch_result["lesson_title"],
+            key=title_key,
+        )
+        batch_result["lesson_title"] = lesson_title
+        report = _build_aggregate_export(batch_result, lesson_title)
+        st.caption(
+            "This portable report contains time-window aggregates and teacher-added events only. "
+            "Existing per-face and annotated-video downloads remain available in Results."
+        )
+        report_json = json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)
+        st.download_button(
+            "Download aggregate lesson JSON",
+            data=report_json,
+            file_name="lesson_aggregate_report.json",
+            mime="application/json",
+            key=f"download_aggregate_json_{batch_result['report_id']}",
+        )
+        st.download_button(
+            "Download printable lesson report",
+            data=render_aggregate_html(report),
+            file_name="lesson_reflection_report.html",
+            mime="text/html",
+            key=f"download_lesson_html_{batch_result['report_id']}",
+        )
+    else:
+        st.info("Analyze lesson footage before creating a teacher report.")
+
+with compare_tab:
+    st.subheader("Compare aggregate lesson reports")
+    batch_result = st.session_state.get("analysis_batch_result")
+    comparison_reports = st.session_state["comparison_reports"]
+    if batch_result:
+        current_report = _build_aggregate_export(
+            batch_result,
+            batch_result["lesson_title"],
+        )
+        if st.button(
+            "Add current lesson to comparison list",
+            key=f"add_comparison_{batch_result['report_id']}",
+        ):
+            existing = next(
+                (
+                    index
+                    for index, report in enumerate(comparison_reports)
+                    if report["report_id"] == current_report["report_id"]
+                ),
+                None,
+            )
+            if existing is None:
+                comparison_reports.append(current_report)
+            else:
+                comparison_reports[existing] = current_report
+            st.success("Aggregate lesson snapshot added to this session's comparison list.")
+
+    upload_key = f"comparison_report_upload_{st.session_state['comparison_upload_epoch']}"
+    uploaded_reports = st.file_uploader(
+        "Import previously downloaded aggregate JSON reports",
+        type=["json"],
+        accept_multiple_files=True,
+        key=upload_key,
+    )
+    for uploaded_report in uploaded_reports or []:
+        try:
+            imported = load_aggregate_report(uploaded_report.getvalue())
+        except ValueError as exc:
+            st.error(f"{uploaded_report.name}: {exc}")
+            continue
+        if not any(report["report_id"] == imported["report_id"] for report in comparison_reports):
+            comparison_reports.append(imported)
+
+    if st.button("Clear comparison list", key="clear_comparison_list"):
+        comparison_reports.clear()
+        st.session_state["comparison_upload_epoch"] += 1
+        st.rerun()
+
+    if len(comparison_reports) < 2:
+        st.info(
+            "Add the current lesson and/or import a previously downloaded aggregate JSON report. "
+            "The comparison list exists only in this app session."
+        )
+    else:
+        selected_reports = st.multiselect(
+            "Choose exactly two lesson reports",
+            range(len(comparison_reports)),
+            format_func=lambda index: comparison_reports[index]["lesson_title"],
+            key="selected_comparison_reports",
+        )
+        if len(selected_reports) != 2:
+            st.info("Select two lesson reports to compare.")
+        else:
+            chosen = [comparison_reports[index] for index in selected_reports]
+            selected_groups = []
+            group_cols = st.columns(2)
+            for position, report in enumerate(chosen):
+                group_position = group_cols[position].selectbox(
+                    f"Time group for {report['lesson_title']}",
+                    range(len(report["groups"])),
+                    format_func=lambda index, report=report: (
+                        f"Group {report['groups'][index]['group_number']} "
+                        f"({report['groups'][index]['source_count']} source(s))"
+                    ),
+                    key=f"compare_group_{report['report_id']}",
+                )
+                selected_groups.append(report["groups"][group_position])
+            if chosen[0]["settings"] != chosen[1]["settings"]:
+                st.warning(
+                    "These analyses used different processing settings. Interpret differences "
+                    "cautiously; this comparison does not control for those changes."
+                )
+            st.caption(
+                "Timelines are aligned by elapsed time from each selected group’s start. "
+                "No people are matched between recordings."
+            )
+            attentive_figure = go.Figure()
+            coverage_figure = go.Figure()
+            export_groups = []
+            export_events = []
+            for position, (report, group) in enumerate(zip(chosen, selected_groups, strict=True)):
+                rows = group["timeline"]
+                x_values = [row["start_time_seconds"] for row in rows]
+                label = f"{report['lesson_title']} — Group {group['group_number']}"
+                attentive_figure.add_trace(
+                    go.Scatter(
+                        x=x_values,
+                        y=[row["attentive_rate_reliable_only"] for row in rows],
+                        mode="lines+markers",
+                        name=label,
+                    )
+                )
+                coverage_figure.add_trace(
+                    go.Scatter(
+                        x=x_values,
+                        y=[row["prediction_coverage"] for row in rows],
+                        mode="lines+markers",
+                        name=label,
+                    )
+                )
+                new_group_number = position + 1
+                export_groups.append(
+                    {
+                        **group,
+                        "group_number": new_group_number,
+                        "lesson_title": report["lesson_title"],
+                    }
+                )
+                for event in report["events"]:
+                    if event["group_number"] == group["group_number"]:
+                        export_events.append(
+                            {
+                                **event,
+                                "group_number": new_group_number,
+                                "label": f"{report['lesson_title']}: {event['label']}",
+                            }
+                        )
+            attentive_figure.update_layout(
+                title="Attentive-looking share of reliable observations",
+                xaxis_title="Elapsed time (seconds)",
+                yaxis_title="Percentage",
+                yaxis={"range": [0, 100]},
+            )
+            coverage_figure.update_layout(
+                title="Prediction coverage",
+                xaxis_title="Elapsed time (seconds)",
+                yaxis_title="Reliable observations (%)",
+                yaxis={"range": [0, 100]},
+            )
+            st.plotly_chart(attentive_figure, width="stretch")
+            st.plotly_chart(coverage_figure, width="stretch")
+            comparison_export = create_aggregate_report(
+                lesson_title=f"Lesson comparison: {chosen[0]['lesson_title']} vs "
+                f"{chosen[1]['lesson_title']}",
+                report_id=uuid4().hex,
+                created_at_utc=datetime.now(timezone.utc).isoformat(),
+                settings={},
+                groups=export_groups,
+                events=export_events,
+            )
+            st.download_button(
+                "Download comparison report",
+                data=render_aggregate_html(comparison_export),
+                file_name="lesson_comparison.html",
+                mime="text/html",
+                key="download_comparison_html",
+            )
 
 with evaluation_tab:
     if METRICS_PATH.exists():

@@ -62,8 +62,15 @@ WINDOW_COLUMNS = [
     "end_time_seconds",
     "start_time",
     "end_time",
+    "face_observations",
+    "attentive_observations",
+    "inattentive_observations",
+    "uncertain_observations",
+    "reliable_observations",
     "average_visible_faces",
     "frames_sampled",
+    "frames_with_usable_faces",
+    "frames_without_usable_faces",
     "frames_with_no_usable_face_percentage",
     "attentive_percentage",
     "inattentive_percentage",
@@ -141,6 +148,7 @@ class VideoProcessResult:
     window_summary_csv: Path
     face_summary_csv: Path
     summary_json: Path
+    frame_stats: list[dict]
 
 
 def read_video_metadata(input_path: str | Path) -> VideoMetadata:
@@ -320,6 +328,7 @@ def _build_window_summary(
             else start + window_seconds
         )
         quality_values = [float(record["quality_score"]) for record in window_records]
+        usable_frames = sum(frame["usable_faces"] > 0 for frame in window_frames)
         confidence_values = [
             float(record["confidence"])
             for record in window_records
@@ -332,10 +341,17 @@ def _build_window_summary(
                 "end_time_seconds": end,
                 "start_time": _timestamp(start),
                 "end_time": _timestamp(end),
+                "face_observations": detected,
+                "attentive_observations": attentive,
+                "inattentive_observations": inattentive,
+                "uncertain_observations": uncertain,
+                "reliable_observations": reliable,
                 "average_visible_faces": _safe_mean(
                     [float(frame["visible_faces"]) for frame in window_frames]
                 ),
                 "frames_sampled": len(window_frames),
+                "frames_with_usable_faces": usable_frames,
+                "frames_without_usable_faces": len(window_frames) - usable_frames,
                 "frames_with_no_usable_face_percentage": (
                     100
                     * sum(frame["usable_faces"] == 0 for frame in window_frames)
@@ -829,4 +845,5 @@ def process_video(
         window_csv_file,
         face_csv_file,
         summary_file,
+        frame_stats,
     )
