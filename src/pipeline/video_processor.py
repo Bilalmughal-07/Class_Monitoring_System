@@ -3,21 +3,31 @@
 from __future__ import annotations
 
 import json
+from contextlib import ExitStack
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 from statistics import fmean
 from typing import Any, Callable
 
+import av
 import cv2
 import joblib
 import pandas as pd
 
 from src.analytics.aggregator import aggregate_predictions
+from src.analytics.tracking import FaceTracker
 from src.config import Settings
-from src.data.feature_contract import FEATURE_NAMES
+from src.data.feature_contract import MODEL_FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
 from src.vision.feature_extractor import extract_frame_features
-from src.vision.landmarker import FaceLandmarkerRunner
+from src.vision.landmarker import (
+    FaceLandmarkerRunner,
+    HandLandmarkerRunner,
+    ObjectDetectorRunner,
+)
+from src.vision.quality import DEFAULT_MIN_SHARPNESS
 
 PREDICTION_COLUMNS = [
     "video_name",
@@ -34,6 +44,8 @@ PREDICTION_COLUMNS = [
     "confidence",
     "prediction",
     "quality_score",
+    "sharpness",
+    "raw_sharpness",
     "quality_reason",
     "uncertain_reason",
     "included_in_aggregate",
@@ -50,8 +62,15 @@ WINDOW_COLUMNS = [
     "end_time_seconds",
     "start_time",
     "end_time",
+    "face_observations",
+    "attentive_observations",
+    "inattentive_observations",
+    "uncertain_observations",
+    "reliable_observations",
     "average_visible_faces",
     "frames_sampled",
+    "frames_with_usable_faces",
+    "frames_without_usable_faces",
     "frames_with_no_usable_face_percentage",
     "attentive_percentage",
     "inattentive_percentage",
@@ -82,6 +101,40 @@ class VideoMetadata:
     width: int
     height: int
     duration_seconds: float
+    creation_time: datetime | None
+
+
+def _parse_creation_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def read_video_creation_time(input_path: str | Path) -> datetime | None:
+    """Read an embedded recording creation timestamp, if the container provides one."""
+
+    try:
+        with av.open(str(input_path)) as container:
+            metadata = dict(container.metadata)
+            for stream in container.streams.video:
+                metadata.update(stream.metadata)
+    except av.error.FFmpegError:
+        return None
+    creation_time = next(
+        (
+            value
+            for key, value in metadata.items()
+            if str(key).casefold() == "creation_time"
+        ),
+        None,
+    )
+    return _parse_creation_time(str(creation_time) if creation_time is not None else None)
 
 
 @dataclass(frozen=True)
@@ -95,6 +148,7 @@ class VideoProcessResult:
     window_summary_csv: Path
     face_summary_csv: Path
     summary_json: Path
+    frame_stats: list[dict]
 
 
 def read_video_metadata(input_path: str | Path) -> VideoMetadata:
@@ -111,7 +165,14 @@ def read_video_metadata(input_path: str | Path) -> VideoMetadata:
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
         duration_seconds = frame_count / fps if frame_count else 0.0
-        return VideoMetadata(fps, frame_count, width, height, duration_seconds)
+        return VideoMetadata(
+            fps,
+            frame_count,
+            width,
+            height,
+            duration_seconds,
+            read_video_creation_time(input_path),
+        )
     finally:
         capture.release()
 
@@ -267,6 +328,7 @@ def _build_window_summary(
             else start + window_seconds
         )
         quality_values = [float(record["quality_score"]) for record in window_records]
+        usable_frames = sum(frame["usable_faces"] > 0 for frame in window_frames)
         confidence_values = [
             float(record["confidence"])
             for record in window_records
@@ -279,10 +341,17 @@ def _build_window_summary(
                 "end_time_seconds": end,
                 "start_time": _timestamp(start),
                 "end_time": _timestamp(end),
+                "face_observations": detected,
+                "attentive_observations": attentive,
+                "inattentive_observations": inattentive,
+                "uncertain_observations": uncertain,
+                "reliable_observations": reliable,
                 "average_visible_faces": _safe_mean(
                     [float(frame["visible_faces"]) for frame in window_frames]
                 ),
                 "frames_sampled": len(window_frames),
+                "frames_with_usable_faces": usable_frames,
+                "frames_without_usable_faces": len(window_frames) - usable_frames,
                 "frames_with_no_usable_face_percentage": (
                     100
                     * sum(frame["usable_faces"] == 0 for frame in window_frames)
@@ -457,6 +526,19 @@ def _draw_annotation(frame: Any, annotation: dict[str, Any], width: int, height:
         )
 
 
+def _resolve_optional_model(
+    explicit_path: str | Path | None,
+    face_landmarker_path: str | Path,
+    default_filename: str,
+) -> Path | None:
+    """Resolve optional sibling MediaPipe task/tflite models when present on disk."""
+    if explicit_path is not None:
+        candidate = Path(explicit_path)
+        return candidate if candidate.exists() else None
+    sibling = Path(face_landmarker_path).with_name(default_filename)
+    return sibling if sibling.exists() else None
+
+
 def process_video(
     input_path: str | Path,
     *,
@@ -466,6 +548,9 @@ def process_video(
     output_video: str | Path,
     output_csv: str | Path,
     output_manifest: str | Path,
+    hand_landmarker_path: str | Path | None = None,
+    object_detector_path: str | Path | None = None,
+    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
     progress_callback: Callable[[float], None] | None = None,
 ) -> VideoProcessResult:
     """Process a complete video without persisting identity across runs."""
@@ -482,18 +567,35 @@ def process_video(
     manifest_file.parent.mkdir(parents=True, exist_ok=True)
 
     model = joblib.load(model_path)
-    metadata = read_video_metadata(input_file)
-    capture = cv2.VideoCapture(str(input_file))
-    sample_every = max(1, round(metadata.fps / settings.runtime.frame_sampling_fps))
-    writer = cv2.VideoWriter(
-        str(video_file),
-        cv2.VideoWriter_fourcc(*"mp4v"),
-        metadata.fps,
-        (metadata.width, metadata.height),
+    model_feature_names = tuple(str(name) for name in getattr(model, "feature_names_in_", ()))
+    if model_feature_names and model_feature_names != MODEL_FEATURE_NAMES:
+        raise ValueError(
+            "Saved model feature schema does not match runtime contract. "
+            "Retrain the model or call ensure_system_assets()."
+        )
+    resolved_hand = _resolve_optional_model(
+        hand_landmarker_path, landmarker_path, "hand_landmarker.task"
     )
-    if not writer.isOpened():
-        capture.release()
-        raise ValueError(f"Could not create output video: {video_file}")
+    resolved_obj = _resolve_optional_model(
+        object_detector_path, landmarker_path, "efficientdet_lite0.tflite"
+    )
+    metadata = read_video_metadata(input_file)
+    sample_every = max(1, round(metadata.fps / settings.runtime.frame_sampling_fps))
+    frame_rate = Fraction(str(metadata.fps)).limit_denominator(100_000)
+    output_width = metadata.width + metadata.width % 2
+    output_height = metadata.height + metadata.height % 2
+    container = av.open(
+        str(video_file),
+        mode="w",
+        format="mp4",
+        options={"movflags": "faststart"},
+    )
+    stream = container.add_stream("libx264", rate=frame_rate)
+    stream.width = output_width
+    stream.height = output_height
+    stream.pix_fmt = "yuv420p"
+    stream.options = {"preset": "medium", "crf": "23"}
+    capture = cv2.VideoCapture(str(input_file))
 
     records: list[dict] = []
     frame_stats: list[dict] = []
@@ -501,12 +603,22 @@ def process_video(
     sampled_frames = 0
     detected_faces = 0
     last_annotations: list[dict] = []
-    active_tracks: dict[int, dict[str, Any]] = {}
-    next_track_id = 1
     track_timeout_ms = max(1500, int(3000 / settings.runtime.frame_sampling_fps))
+    tracker = FaceTracker(track_timeout_ms=track_timeout_ms)
 
     try:
-        with FaceLandmarkerRunner(landmarker_path) as landmarker:
+        with ExitStack() as stack:
+            landmarker = stack.enter_context(FaceLandmarkerRunner(landmarker_path))
+            hand_landmarker = (
+                stack.enter_context(HandLandmarkerRunner(resolved_hand))
+                if resolved_hand is not None
+                else None
+            )
+            object_detector = (
+                stack.enter_context(ObjectDetectorRunner(resolved_obj))
+                if resolved_obj is not None
+                else None
+            )
             while True:
                 ok, frame = capture.read()
                 if not ok:
@@ -515,18 +627,19 @@ def process_video(
                 timestamp_ms = int(round(frame_index * 1000 / metadata.fps))
                 if frame_index % sample_every == 0:
                     sampled_frames += 1
+                    extract_kwargs: dict[str, Any] = {}
+                    if hand_landmarker is not None:
+                        extract_kwargs["hand_landmarker"] = hand_landmarker
+                    if object_detector is not None:
+                        extract_kwargs["object_detector"] = object_detector
                     observations = extract_frame_features(
                         frame,
                         timestamp_ms=timestamp_ms,
                         landmarker=landmarker,
+                        min_sharpness=min_sharpness,
+                        **extract_kwargs,
                     )
-                    next_track_id, active_tracks = _assign_temporary_face_ids(
-                        observations,
-                        active_tracks,
-                        timestamp_ms=timestamp_ms,
-                        next_track_id=next_track_id,
-                        track_timeout_ms=track_timeout_ms,
-                    )
+                    tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
                     last_annotations = []
                     detected_faces += len(observations)
                     usable_faces = sum(
@@ -547,20 +660,46 @@ def process_video(
                         confidence = None
                         uncertain_reason = observation["quality_reason"]
                         features = observation["features"]
+                        track = tracker.update_track_behavior(
+                            observation, timestamp_ms=timestamp_ms
+                        )
                         if features is not None:
-                            model_frame = pd.DataFrame([features], columns=FEATURE_NAMES)
+                            calibrated_features = tracker.get_calibrated_features(
+                                features, track.track_id
+                            )
+                            model_frame = pd.DataFrame(
+                                [calibrated_features], columns=MODEL_FEATURE_NAMES
+                            )
                             probabilities = model.predict_proba(model_frame)[0]
                             classes = list(model.classes_)
-                            attentive_probability = float(probabilities[classes.index(0)])
-                            inattentive_probability = float(probabilities[classes.index(1)])
+                            raw_attentive = float(probabilities[classes.index(0)])
+                            attentive_probability = tracker.smooth_probability(
+                                track.track_id, raw_attentive
+                            )
+                            inattentive_probability = float(1.0 - attentive_probability)
+                            pose = observation.get("head_pose") or {}
                             prediction, confidence, uncertain_reason = (
                                 classify_probability_with_reason(
                                     attentive_probability,
                                     quality_score=observation["quality_score"],
                                     confidence_threshold=settings.runtime.confidence_threshold,
                                     min_quality_score=settings.runtime.min_quality_score,
+                                    ear=observation.get("ear"),
+                                    head_yaw=pose.get("yaw"),
+                                    head_pitch=pose.get("pitch"),
+                                    iris_gaze=observation.get("iris_gaze"),
+                                    iris_gaze_v=observation.get("iris_gaze_v"),
+                                    eye_closed_duration_ms=track.closed_duration_ms,
+                                    is_blinking=track.is_blinking,
+                                    is_drowsy=track.is_drowsy,
+                                    previous_prediction=track.last_prediction,
+                                    baseline_yaw=track.baseline_yaw,
+                                    baseline_pitch=track.baseline_pitch,
+                                    phone_present=bool(observation.get("phone_present", False)),
+                                    phone_conf=float(observation.get("phone_conf", 0.0)),
                                 )
                             )
+                            tracker.record_prediction(track.track_id, prediction, confidence)
                         elif not uncertain_reason:
                             uncertain_reason = "Face not detected reliably"
                         face_id = observation["temporary_face_id"]
@@ -580,6 +719,8 @@ def process_video(
                             "confidence": confidence,
                             "prediction": prediction,
                             "quality_score": observation["quality_score"],
+                            "sharpness": observation.get("sharpness"),
+                            "raw_sharpness": observation.get("raw_sharpness"),
                             "quality_reason": observation["quality_reason"],
                             "uncertain_reason": uncertain_reason,
                             "included_in_aggregate": prediction != "Uncertain",
@@ -590,13 +731,28 @@ def process_video(
 
                 for annotation in last_annotations:
                     _draw_annotation(frame, annotation, metadata.width, metadata.height)
-                writer.write(frame)
+                if frame.shape[1] != output_width or frame.shape[0] != output_height:
+                    frame = cv2.copyMakeBorder(
+                        frame,
+                        0,
+                        output_height - frame.shape[0],
+                        0,
+                        output_width - frame.shape[1],
+                        cv2.BORDER_REPLICATE,
+                    )
+                video_frame = av.VideoFrame.from_ndarray(frame, format="bgr24")
+                video_frame.pts = processed_frames
+                video_frame.time_base = Fraction(1, 1) / frame_rate
+                for packet in stream.encode(video_frame):
+                    container.mux(packet)
                 processed_frames += 1
                 if progress_callback and metadata.frame_count:
                     progress_callback(min(1.0, processed_frames / metadata.frame_count))
+        for packet in stream.encode():
+            container.mux(packet)
     finally:
         capture.release()
-        writer.release()
+        container.close()
 
     preview_image = video_file.with_name("preview.png")
     preview_capture = cv2.VideoCapture(str(video_file))
@@ -689,4 +845,5 @@ def process_video(
         window_csv_file,
         face_csv_file,
         summary_file,
+        frame_stats,
     )

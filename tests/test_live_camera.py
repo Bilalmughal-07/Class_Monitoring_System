@@ -65,6 +65,23 @@ def test_live_stats_reports_performance_metrics():
     assert stats.snapshot().error == "test failure"
 
 
+def test_live_stats_reports_sharpness_diagnostics():
+    stats = LiveStats()
+    stats.record_inference(
+        2,
+        ["Uncertain", "Attentive"],
+        latency_ms=20.0,
+        sharpness_values=[10.0, 30.0],
+        low_sharpness_faces=1,
+    )
+
+    snapshot = stats.snapshot()
+
+    assert snapshot.mean_face_sharpness == 20.0
+    assert snapshot.sharpness_samples == 2
+    assert snapshot.low_sharpness_percentage == 50.0
+
+
 def test_resize_for_inference_caps_width():
     image = np.zeros((480, 1280, 3), dtype=np.uint8)
     resized = _resize_for_inference(image, 640)
@@ -118,8 +135,9 @@ def test_live_processor_batches_valid_faces_and_decimates(
     model = FakeModel()
     features = {name: 0.1 for name in FEATURE_NAMES}
 
-    def fake_extract(frame_bgr, timestamp_ms, landmarker):
+    def fake_extract(frame_bgr, timestamp_ms, landmarker, min_sharpness):
         del frame_bgr, timestamp_ms, landmarker
+        assert min_sharpness == 20.0
         return [
             {
                 "features": features.copy(),

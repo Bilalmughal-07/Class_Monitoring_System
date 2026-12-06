@@ -1,7 +1,13 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+import joblib
 import pytest
 
 from src.analytics.aggregator import aggregate_predictions
+from src.bootstrap import _model_matches_contract
 from src.config import load_settings
+from src.data.feature_contract import FEATURE_NAMES, MODEL_FEATURE_NAMES
 from src.ml.predict import classify_probability, prediction_record
 
 
@@ -49,3 +55,12 @@ def test_prediction_record_is_anonymous_and_stable():
     }
     assert "name" not in record
     assert record["prediction"] == "Attentive"
+
+
+def test_bootstrap_accepts_only_the_classifier_feature_schema(tmp_path: Path):
+    model_path = tmp_path / "model.joblib"
+    joblib.dump(SimpleNamespace(feature_names_in_=MODEL_FEATURE_NAMES), model_path)
+    assert _model_matches_contract(model_path)
+
+    joblib.dump(SimpleNamespace(feature_names_in_=FEATURE_NAMES), model_path)
+    assert not _model_matches_contract(model_path)

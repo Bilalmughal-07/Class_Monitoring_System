@@ -1,0 +1,15 @@
+{
+  "calibrated_on": "2026-12-04",
+  "method": "validation_confidence_only",
+  "validation_samples": 936,
+  "recommended_confidence_threshold": 0.6,
+  "accuracy": 0.8552803129074316,
+  "macro_f1": 0.8533498695191588,
+  "balanced_accuracy": 0.8521605316555678,
+  "coverage": 0.8194444444444444,
+  "accepted_count": 767,
+  "total_count": 936,
+  "quality_threshold_calibrated": false,
+  "minimum_validation_coverage": 0.8,
+  "runtime_quality_gate_note": "The runtime face-quality threshold is configured separately and is not calibrated from processed public rows."
+}

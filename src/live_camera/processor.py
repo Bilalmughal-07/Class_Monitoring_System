@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from threading import Event, RLock, Thread, current_thread
 from time import monotonic
@@ -25,14 +26,17 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only before dependen
 
 
 from src.analytics.aggregator import PREDICTIONS
+from src.analytics.tracking import FaceTracker
 from src.config import Settings
-from src.data.feature_contract import FEATURE_NAMES
+from src.data.feature_contract import MODEL_FEATURE_NAMES
 from src.ml.predict import classify_probability_with_reason
-from src.pipeline.video_processor import (
-    _assign_temporary_face_ids,
-)
 from src.vision.feature_extractor import extract_frame_features
-from src.vision.landmarker import FaceLandmarkerRunner
+from src.vision.landmarker import (
+    FaceLandmarkerRunner,
+    HandLandmarkerRunner,
+    ObjectDetectorRunner,
+)
+from src.vision.quality import DEFAULT_MIN_SHARPNESS
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,9 @@ class LiveSnapshot:
     attentive_percentage: float | None
     inattentive_percentage: float | None
     uncertain_percentage: float | None
+    mean_face_sharpness: float | None
+    sharpness_samples: int
+    low_sharpness_percentage: float | None
     incoming_fps: float | None
     inference_fps: float | None
     average_latency_ms: float | None
@@ -77,6 +84,9 @@ class LiveStats:
         self._dropped_frames = 0
         self._total_latency_ms = 0.0
         self._latency_samples = 0
+        self._sharpness_total = 0.0
+        self._sharpness_samples = 0
+        self._low_sharpness_faces = 0
         self._started_at = monotonic()
         self._last_inference_at: float | None = None
         self._error: str | None = None
@@ -91,6 +101,9 @@ class LiveStats:
             self._dropped_frames = 0
             self._total_latency_ms = 0.0
             self._latency_samples = 0
+            self._sharpness_total = 0.0
+            self._sharpness_samples = 0
+            self._low_sharpness_faces = 0
             self._started_at = monotonic()
             self._last_inference_at = None
             self._error = None
@@ -117,15 +130,26 @@ class LiveStats:
         detected_faces: int,
         predictions: list[str],
         latency_ms: float,
+        *,
+        sharpness_values: list[float | None] | None = None,
+        low_sharpness_faces: int = 0,
     ) -> None:
         if any(prediction not in PREDICTIONS for prediction in predictions):
             raise ValueError("Live statistics received an unsupported prediction class")
+        observed_sharpness = [
+            float(value)
+            for value in (sharpness_values or [])
+            if value is not None and isfinite(float(value))
+        ]
         with self._lock:
             self._frames_processed += 1
             self._detected_faces += int(detected_faces)
             self._counts.update(predictions)
             self._total_latency_ms += max(0.0, float(latency_ms))
             self._latency_samples += 1
+            self._sharpness_total += sum(observed_sharpness)
+            self._sharpness_samples += len(observed_sharpness)
+            self._low_sharpness_faces += max(0, int(low_sharpness_faces))
             self._last_inference_at = monotonic()
 
     def record_frame(self, detected_faces: int, predictions: list[str]) -> None:
@@ -158,6 +182,17 @@ class LiveStats:
                 attentive_percentage=100 * attentive / detected if detected else None,
                 inattentive_percentage=100 * inattentive / detected if detected else None,
                 uncertain_percentage=100 * uncertain / detected if detected else None,
+                mean_face_sharpness=(
+                    self._sharpness_total / self._sharpness_samples
+                    if self._sharpness_samples
+                    else None
+                ),
+                sharpness_samples=self._sharpness_samples,
+                low_sharpness_percentage=(
+                    100 * self._low_sharpness_faces / self._detected_faces
+                    if self._detected_faces
+                    else None
+                ),
                 incoming_fps=self._frames_received / elapsed,
                 inference_fps=self._frames_processed / elapsed,
                 average_latency_ms=(
@@ -262,9 +297,9 @@ class LiveRecordingState:
 
 
 def _attentive_probability(model: Any, features: dict[str, float]) -> float:
-    """Return P(Attentive) using the frozen feature contract."""
+    """Return P(Attentive) using the model feature schema."""
 
-    frame = pd.DataFrame([features], columns=FEATURE_NAMES)
+    frame = pd.DataFrame([features], columns=MODEL_FEATURE_NAMES)
     probabilities = model.predict_proba(frame)[0]
     classes = list(getattr(model, "classes_", []))
     if not classes and hasattr(model, "named_steps"):
@@ -327,28 +362,54 @@ class LiveCameraProcessor(VideoProcessorBase):
         settings: Settings,
         stats: LiveStats,
         recording: LiveRecordingState | None = None,
+        hand_landmarker_path: str | Path | None = None,
+        object_detector_path: str | Path | None = None,
+        min_sharpness: float = DEFAULT_MIN_SHARPNESS,
     ) -> None:
         self.settings = settings
         self.stats = stats
         self.recording = recording
+        self.min_sharpness = min_sharpness
         self.model = joblib.load(model_path)
         model_feature_names = tuple(
             str(name) for name in getattr(self.model, "feature_names_in_", ())
         )
-        if model_feature_names and model_feature_names != FEATURE_NAMES:
+        if model_feature_names and model_feature_names != MODEL_FEATURE_NAMES:
             raise ValueError(
-                "Loaded model feature schema does not match the runtime contract. "
-                f"Expected {FEATURE_NAMES}, received {model_feature_names}"
+                "Loaded model feature schema does not match the runtime model schema. "
+                f"Expected {MODEL_FEATURE_NAMES}, received {model_feature_names}"
             )
         self.landmarker = FaceLandmarkerRunner(
             landmarker_path,
             num_faces=settings.live.max_faces,
         )
         self.landmarker.__enter__()
-        self.active_tracks: dict[int, dict[str, Any]] = {}
-        self.next_track_id = 1
+
+        resolved_hand = (
+            Path(hand_landmarker_path)
+            if hand_landmarker_path is not None
+            else Path(landmarker_path).with_name("hand_landmarker.task")
+        )
+        self.hand_landmarker: HandLandmarkerRunner | None = None
+        if resolved_hand.exists():
+            self.hand_landmarker = HandLandmarkerRunner(
+                resolved_hand,
+                num_hands=min(8, max(2, settings.live.max_faces * 2)),
+            )
+            self.hand_landmarker.__enter__()
+
+        resolved_obj = (
+            Path(object_detector_path)
+            if object_detector_path is not None
+            else Path(landmarker_path).with_name("efficientdet_lite0.tflite")
+        )
+        self.object_detector: ObjectDetectorRunner | None = None
+        if resolved_obj.exists():
+            self.object_detector = ObjectDetectorRunner(resolved_obj)
+            self.object_detector.__enter__()
         self.last_timestamp_ms = -1
         self.track_timeout_ms = max(1500, int(3000 / settings.live.inference_fps))
+        self.tracker = FaceTracker(track_timeout_ms=self.track_timeout_ms)
         self.inference_interval = 1.0 / settings.live.inference_fps
         self.last_inference_started = 0.0
         self.last_inference_completed = 0.0
@@ -402,38 +463,44 @@ class LiveCameraProcessor(VideoProcessorBase):
                         self.last_annotations = []
                     self.stats.record_error(f"{type(exc).__name__}: {exc}")
 
-    @staticmethod
-    def _feature_frame(observations: list[dict[str, Any]]) -> pd.DataFrame:
-        """Build a strict 16-column frame before calling the saved model."""
+    def _feature_frame(self, observations: list[dict[str, Any]]) -> pd.DataFrame:
+        """Build a strict contract-aligned DataFrame with neutral pose calibration."""
 
         rows: list[list[float]] = []
         for observation in observations:
             features = observation.get("features")
             if features is None:
                 continue
-            missing = [name for name in FEATURE_NAMES if name not in features]
+            missing = [name for name in MODEL_FEATURE_NAMES if name not in features]
             if missing:
                 raise ValueError(
                     "Runtime feature schema is missing required columns: "
-                    f"{missing}. Expected exactly {FEATURE_NAMES}"
+                    f"{missing}. Expected exactly {MODEL_FEATURE_NAMES}"
                 )
-            rows.append([features[name] for name in FEATURE_NAMES])
-        return pd.DataFrame(rows, columns=FEATURE_NAMES)
+
+            t_id = int(observation.get("temporary_face_index", 0))
+            calibrated = self.tracker.get_calibrated_features(features, t_id)
+            rows.append([calibrated[name] for name in MODEL_FEATURE_NAMES])
+        return pd.DataFrame(rows, columns=MODEL_FEATURE_NAMES)
 
     def _run_inference(self, image: Any, timestamp_ms: int, started_at: float) -> None:
         inference_image = _resize_for_inference(image, self.settings.live.display_width)
+        extract_kwargs: dict[str, Any] = {}
+        if self.hand_landmarker is not None:
+            extract_kwargs["hand_landmarker"] = self.hand_landmarker
+        if self.object_detector is not None:
+            extract_kwargs["object_detector"] = self.object_detector
         observations = extract_frame_features(
             inference_image,
             timestamp_ms=timestamp_ms,
             landmarker=self.landmarker,
+            min_sharpness=self.min_sharpness,
+            **extract_kwargs,
         )
-        self.next_track_id, self.active_tracks = _assign_temporary_face_ids(
-            observations,
-            self.active_tracks,
-            timestamp_ms=timestamp_ms,
-            next_track_id=self.next_track_id,
-            track_timeout_ms=self.track_timeout_ms,
-        )
+        self.tracker.assign_tracks(observations, timestamp_ms=timestamp_ms)
+
+        for observation in observations:
+            self.tracker.update_track_behavior(observation, timestamp_ms=timestamp_ms)
 
         valid_observations = [
             observation for observation in observations if observation["features"] is not None
@@ -459,17 +526,35 @@ class LiveCameraProcessor(VideoProcessorBase):
             probabilities = probabilities_by_observation.get(id(observation))
             confidence = None
             uncertain_reason = observation["quality_reason"]
-            if probabilities is not None:
-                attentive_probability = float(probabilities[attentive_index])
-                inattentive_probability = float(probabilities[inattentive_index])
-                if abs(attentive_probability + inattentive_probability - 1.0) > 0.05:
+            t_id = int(observation.get("temporary_face_index", 0))
+            track = self.tracker.tracks.get(t_id)
+            if probabilities is not None and track is not None:
+                raw_attentive = float(probabilities[attentive_index])
+                raw_inattentive = float(probabilities[inattentive_index])
+                if abs(raw_attentive + raw_inattentive - 1.0) > 0.05:
                     raise ValueError("Live model probabilities are not binary")
+                smoothed_probability = self.tracker.smooth_probability(t_id, raw_attentive)
+                pose = observation.get("head_pose") or {}
                 prediction, confidence, uncertain_reason = classify_probability_with_reason(
-                    attentive_probability,
+                    smoothed_probability,
                     quality_score=float(observation["quality_score"]),
                     confidence_threshold=self.settings.runtime.confidence_threshold,
                     min_quality_score=self.settings.runtime.min_quality_score,
+                    ear=observation.get("ear"),
+                    head_yaw=pose.get("yaw"),
+                    head_pitch=pose.get("pitch"),
+                    iris_gaze=observation.get("iris_gaze"),
+                    iris_gaze_v=observation.get("iris_gaze_v"),
+                    eye_closed_duration_ms=track.closed_duration_ms,
+                    is_blinking=track.is_blinking,
+                    is_drowsy=track.is_drowsy,
+                    previous_prediction=track.last_prediction,
+                    baseline_yaw=track.baseline_yaw,
+                    baseline_pitch=track.baseline_pitch,
+                    phone_present=bool(observation.get("phone_present", False)),
+                    phone_conf=float(observation.get("phone_conf", 0.0)),
                 )
+                self.tracker.record_prediction(t_id, prediction, confidence)
             else:
                 prediction = "Uncertain"
                 uncertain_reason = uncertain_reason or "Face not detected reliably"
@@ -490,6 +575,11 @@ class LiveCameraProcessor(VideoProcessorBase):
             len(observations),
             predictions,
             latency_ms=(self.last_inference_completed - started_at) * 1000,
+            sharpness_values=[observation.get("sharpness") for observation in observations],
+            low_sharpness_faces=sum(
+                observation.get("quality_reason") == "face_low_sharpness"
+                for observation in observations
+            ),
         )
 
     def recv(self, frame: Any) -> Any:
@@ -547,10 +637,12 @@ class LiveCameraProcessor(VideoProcessorBase):
                 worker.join(timeout=2.0)
             if self.recording is not None:
                 self.recording.stop()
-            try:
-                self.landmarker.__exit__(None, None, None)
-            except Exception:
-                pass
+            for runner in (self.landmarker, self.hand_landmarker, self.object_detector):
+                if runner is not None:
+                    try:
+                        runner.__exit__(None, None, None)
+                    except Exception:
+                        pass
 
     def on_ended(self) -> None:
         """Release resources when streamlit-webrtc ends the input track."""

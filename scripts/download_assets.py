@@ -6,7 +6,7 @@ import argparse
 import hashlib
 import sys
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {
@@ -19,6 +19,16 @@ ASSETS = {
         "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
         "path": ROOT / "models" / "face_landmarker.task",
         "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    },
+    "hand_landmarker": {
+        "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+        "path": ROOT / "models" / "hand_landmarker.task",
+        "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    },
+    "object_detector": {
+        "url": "https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite",
+        "path": ROOT / "models" / "efficientdet_lite0.tflite",
+        "sha256": "0720bf247bd76e6594ea28fa9c6f7c5242be774818997dbbeffc4da460c723bb",
     },
 }
 
@@ -42,7 +52,11 @@ def download(name: str, *, force: bool) -> Path:
         raise ValueError(f"Existing {path} has unexpected SHA-256: {actual}")
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    with urlopen(asset["url"]) as response, path.open("wb") as output:
+    request = Request(
+        asset["url"],
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+    )
+    with urlopen(request) as response, path.open("wb") as output:
         while chunk := response.read(1024 * 1024):
             output.write(chunk)
     actual = sha256(path)

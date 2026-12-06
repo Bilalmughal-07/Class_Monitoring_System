@@ -1,6 +1,14 @@
 [theme]
-primaryColor = "#2E6F95"
-base = "light"
+base = "dark"
+primaryColor = "#0099FF"
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#0A0A0A"
+textColor = "#FFFFFF"
+font = "Geist"
+codeFont = "Geist Mono"
+
+[client]
+showSidebarNavigation = false
 
 [server]
 headless = true

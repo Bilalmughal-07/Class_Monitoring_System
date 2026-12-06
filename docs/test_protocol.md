@@ -7,20 +7,43 @@ Run:
 ```powershell
 python -m pytest -q
 python -m ruff check .
-python -m compileall -q app.py src scripts tests
+python -m compileall -q app.py pages src scripts tests
 ```
 
-The 16-test suite covers configuration/privacy rules, uncertainty and aggregation, feature-schema
-equality, malformed source columns, quality rejection, valid landmark extraction, diagnostic
-head-pose handling, model artifact generation, and blank/positive MP4 pipeline paths through
-MediaPipe/OpenCV and artifact writing.
+The current suite contains 67 tests. It covers configuration/privacy rules, uncertainty and
+aggregation, the 29-feature runtime schema, 11-feature classifier schema, shared synthetic
+coordinate transformation, missing-value handling, feature extraction, resolution-normalized
+sharpness, and low-sharpness diagnostics,
+multi-face hand/phone association, head pose, quality/blur rejection, tracking and behavioral
+calibration, independent model splits/calibration, bootstrap schema checks, live-camera
+processing/recording, and offline video processing. Verified in this workspace with
+`.\.venv\Scripts\python.exe -m pytest -q`:
+`67 passed`.
 
 ## Required manual checks before final MVP claim
 
-1. Process a consented clear single-face classroom clip.
-2. Process a multi-face clip and confirm only temporary frame indexes appear.
-3. Process occluded, poor-lighting, small-face, and no-face clips.
+1. When consented data becomes available, process online-class webcam/video-call clips with clear
+   single-face and multi-face views. Such clips are prospective manual validation inputs, not data
+   used to train or evaluate the classifier in this public-data branch.
+2. Process occluded, poor-lighting, small-face, and no-face cases.
+3. Confirm only temporary face labels are emitted and no face recognition or cross-session identity
+   is created.
 4. Confirm `Uncertain` is separate from `Inattentive` and coverage is visible.
-5. Confirm the Streamlit CSV download matches the offline prediction CSV.
-6. Confirm invalid video, missing model, unsupported codec, and empty result show readable errors.
-7. Freeze final-test footage before reporting external metrics.
+5. Confirm Streamlit exports match offline run artifacts.
+6. Confirm invalid video, missing model/assets, unsupported codec, and empty results show readable
+   errors.
+7. Test live camera behavior in a camera-enabled browser; unit tests do not prove WebRTC works on
+   every network or hosted deployment.
+8. Freeze a consented, independently labeled final-test recording before reporting external metrics.
+
+## Current acceptance status
+
+- Automated repository checks are complete: 67 tests pass, Ruff is clean, and bytecode
+  compilation succeeds.
+- Local Streamlit startup has been verified through the server health endpoint.
+- The group reports that browser camera permissions, WebRTC connectivity, and parallel execution
+  on all group members' laptops were manually checked successfully.
+- Public Streamlit Community Cloud deployment and hosted-network WebRTC behavior remain outside
+  the verified repository evidence.
+- No external accuracy claim is made until a consented, independently labeled online-class
+  recording is available.

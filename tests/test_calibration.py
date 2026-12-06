@@ -12,6 +12,6 @@ def test_calibration_uses_validation_labels_and_reports_coverage():
         }
     )
     result = calibrate_thresholds(records)
-    assert 0.55 <= result.confidence_threshold <= 0.90
-    assert 0 < result.coverage <= 1
+    assert 0.50 <= result.confidence_threshold <= 0.90
+    assert 0.80 <= result.coverage <= 1
     assert result.accepted_count <= result.total_count

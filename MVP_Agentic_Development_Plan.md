@@ -4,16 +4,22 @@
 **Course:** AI2002 — Artificial Intelligence, FAST-NUCES Islamabad, Fall 2026  
 **Project path:** Path A — Software-Based  
 **Team:** Eshal Fatima (24I-3152), Muhammad Bilal (24I-3168), Hanan Shafique (24I-3169)  
-**MVP input:** Recorded classroom video  
-**Final product goal:** Recorded-video analysis plus real-time classroom-video analysis  
+**MVP input:** Recorded online-class webcam/video-call footage
+**Final product goal:** Recorded online-class footage plus real-time analysis from a connected webcam
 **Primary target:** Per-face attentiveness classification  
-**MVP status:** Planning baseline; implementation begins only after the data and environment gates pass
+**Document status:** Original MVP requirements and acceptance plan. Its 29-feature model references
+predate the current public-data feature audit: runtime still emits 29 features, while the classifier
+uses the 11-feature subset described in `docs/methodology.md`. Use `TASK_LEDGER.md` for current task
+status and `docs/limitations.md` for unresolved external validation/deployment gates. Phases below
+are requirements, not proof that each gate has passed.
 
 ## 1. Document purpose
 
-This document is the execution plan for building the first working MVP of the project. It is written so Codex or another development agent can execute the work in a loop without requiring a new instruction for every small step.
+This document records the execution plan and acceptance criteria for the MVP. The repository has
+since implemented recorded-video and live-camera entry points, multi-modal extraction, training,
+and evaluation. Historical steps remain useful as requirements, but are not the current status.
 
-The MVP must accept a recorded classroom video, detect visible faces anonymously, extract compatible visual features, classify each usable face as `Attentive` or `Inattentive`, produce `Uncertain` when the evidence is insufficient, and visualize aggregate results in Streamlit.
+The MVP must accept recorded online-class webcam/video-call footage, detect visible faces anonymously, extract compatible visual features, classify each usable face as `Attentive` or `Inattentive`, produce `Uncertain` when the evidence is insufficient, and visualize aggregate results in Streamlit. After validating online classes, hybrid classrooms are the next extension and physical classrooms follow, with separate validation at each stage.
 
 The MVP must be implemented as a real, runnable system. Mock predictions, hard-coded metrics, placeholder charts presented as real results, and a UI disconnected from the trained model are prohibited.
 
@@ -22,7 +28,7 @@ The MVP must be implemented as a real, runnable system. Mock predictions, hard-c
 Use the following priority order when instructions conflict:
 
 1. The current user request.
-2. Mandatory requirements in `AI_Project_Statement.pdf`.
+2. Mandatory requirements in `AI_Project_Statement.md`.
 3. Decisions recorded in `decision or assumption.md`.
 4. This development plan.
 5. Technical documentation for the selected libraries.
@@ -42,13 +48,13 @@ When a requirement is unclear:
 
 ### 3.1 MVP product statement
 
-> A Streamlit-based classroom-video analysis application that uses MediaPipe/OpenCV-compatible facial features and a custom-trained binary ML classifier to estimate attention-related behavior for visible faces in recorded classroom video.
+> A Streamlit-based online-class video analysis application that uses MediaPipe/OpenCV-compatible facial features and a custom-trained binary ML classifier to estimate attention-related behavior for visible faces in recorded webcam/video-call footage.
 
 The system reports observable visual indicators. It does not prove a student’s internal cognitive state.
 
 ### 3.2 Final product extension
 
-After the recorded-video MVP is stable, the same feature extractor, model, confidence gate, and aggregation code will be reused for a real-time webcam or classroom stream.
+After the recorded online-class video MVP is stable, the same feature extractor, model, confidence gate, and aggregation code will be reused for a real-time connected webcam stream.
 
 The real-time mode is an extension of the MVP, not a separate model or separate feature pipeline.
 
@@ -76,7 +82,9 @@ The system must not perform face recognition. It must not:
 - store persistent identity across videos;
 - rank or discipline individual students.
 
-Temporary per-frame labels such as `face_0` and `face_1` are permitted only for processing and visualization. They must not be treated as identities.
+Temporary labels such as `face_0` and `face_1` may associate observations across frames within a
+short processing session for tracking and visualization. They must not be treated as identities or
+persisted as cross-session identifiers.
 
 ## 4. Course compliance targets
 
@@ -95,11 +103,12 @@ The MVP and final system must support the Path A requirements:
 
 ### 5.1 Included
 
-- Upload a recorded classroom video in Streamlit.
+- Upload recorded online-class webcam/video-call footage in Streamlit.
 - Decode the video with OpenCV.
 - Sample frames at a controlled rate.
 - Detect one or more visible faces with MediaPipe.
-- Extract only features that the application can reproduce at inference time.
+- Extract the frozen 29-feature contract that the application can reproduce at inference time.
+- Detect hands and cell phones and associate these cues with temporary face tracks.
 - Run a saved binary classifier.
 - Apply quality and confidence rejection.
 - Produce per-face, per-window predictions.
@@ -109,18 +118,15 @@ The MVP and final system must support the Path A requirements:
 - Export structured predictions to CSV.
 - Run offline training separately from Streamlit inference.
 - Provide automated tests for feature extraction, prediction, aggregation, and edge cases.
+- Provide a separate WebRTC live-camera page using the shared model and behavioral logic.
 
 ### 5.2 Excluded from the first MVP
 
 - Face recognition.
 - Student names or identity records.
 - Persistent multi-frame identity tracking.
-- Phone detection.
-- Hand tracking.
-- Pupil tracking.
-- Full gaze estimation unless it becomes necessary and is separately implemented.
 - Multiple-camera synchronization.
-- Cloud live streaming as a required feature.
+- Verified public cloud deployment and hosted WebRTC operation remain outside the verified state.
 - Deep neural networks or temporal transformers.
 - Automatic disciplinary or individual performance decisions.
 
@@ -147,22 +153,20 @@ Every model feature must have an implementation in the inference pipeline with m
 - left/right orientation;
 - confidence interpretation.
 
-Likely compatible feature families include:
+The current frozen schema in `src/data/feature_contract.py` contains 29 ordered features:
+face presence/count; normalized eye, nose, and mouth geometry; eye/nose-mouth distances and face
+aspect ratio; degree-valued pitch/yaw/roll; four normalized iris coordinates; `gaze_on_screen`;
+hand count and locations; hand/object interaction; and phone presence/confidence. Runtime
+extraction is implemented with MediaPipe Face, Hand, and Object Detector tasks. The Mendeley
+adapter maps source fields into this schema; raw pixel coordinates and unaligned categorical
+source fields are excluded.
 
-- face presence or valid-face state;
-- face count where supported;
-- bounding-box position and size derived from landmarks;
-- selected eye, nose, and mouth landmark geometry;
-- head pitch, yaw, and roll derived using the chosen pose method;
-- normalized geometric ratios.
-
-Exclude features that cannot be reproduced, including phone, hand, and external gaze features unless a separately implemented equivalent extractor is added and verified.
-
-The actual feature list must be based on the inspected CSV columns. Do not assume the published description exactly matches the downloaded file.
+Schema changes require updating both adapters, the model artifact/metadata, tests, and generated
+evaluation outputs. The published dataset description is not a substitute for inspecting the CSV.
 
 ### 6.3 Own recorded footage role
 
-The team must provide consented classroom-style recorded video for local validation and demonstration. The local footage must not be used to tune the final test result after the final test is frozen.
+The team must provide consented online-class webcam/video-call footage for current-scope validation and demonstration. Hybrid and physical-classroom recordings are future-domain studies, not substitutes for online-class validation. The local footage must not be used to tune the final test result after the final test is frozen.
 
 The local data should include:
 
@@ -196,8 +200,12 @@ At least a subset of local footage should be independently checked by two annota
 
 ## 7. Technical architecture
 
+The current application has both recorded-video and live WebRTC paths. They share the saved
+29-feature model and behavioral/tracking components; live processing is bounded to avoid stale
+frame queues. See `docs/architecture.md` for the current component flow.
+
 ```text
-Recorded classroom video
+Recorded online-class webcam/video-call footage
         ↓
 OpenCV decoding and frame sampling
         ↓
@@ -275,6 +283,10 @@ The Streamlit app must load the saved model once and must never retrain during a
 Use `streamlit-webrtc` or MediaPipe live-stream mode only after the recorded-video MVP passes all acceptance gates.
 
 ## 9. Repository structure
+
+The tree below was an initial layout sketch, not a complete current file inventory. For the live
+documentation map and current modules, use the table in `README.md` and the tree in
+`implementation.md`.
 
 ```text
 classroom-attentiveness-ai/
@@ -498,7 +510,7 @@ Responsibilities:
 
 ### Phase 3 — MediaPipe/OpenCV extractor
 
-**Objective:** Extract compatible features from recorded classroom video.
+**Objective:** Extract compatible features from recorded online-class webcam/video-call footage.
 
 **Actions:**
 
@@ -545,7 +557,8 @@ Responsibilities:
 - The model predicts both classes on a held-out internal split when valid metadata permits.
 - Metrics are generated from actual predictions.
 - The saved model reloads in a fresh Python process.
-- No training happens during Streamlit inference.
+- Per-video inference does not train. Startup bootstrap may download assets and train/retrain a
+  missing or incompatible model before inference begins.
 
 ### Phase 5 — Local validation and uncertainty calibration
 
@@ -633,7 +646,7 @@ Responsibilities:
 **MVP gate:**
 
 - All automated tests pass.
-- A real recorded classroom video completes successfully.
+- A real recorded online-class video completes successfully.
 - The model is loaded from a saved artifact.
 - Output classes are visible and interpretable.
 - Uncertain and coverage are shown.
@@ -729,7 +742,7 @@ Report:
 
 - Do not tune on the final test set.
 - Do not split adjacent frames randomly and call them independent samples.
-- Do not report Mendeley internal accuracy as classroom-video accuracy.
+- Do not report Mendeley internal accuracy as online-class video accuracy.
 - Do not use excluded features in the final model.
 - Do not remove difficult examples only to improve scores.
 - Do not fabricate labels, participants, metrics, or screenshots.
@@ -837,14 +850,14 @@ Team:
 Final goal:
 Build a working system that identifies the attention-related behavior of visible
 faces as Attentive or Inattentive, with Uncertain as a rejection state for
-insufficient evidence. The MVP input is recorded classroom video. The future
-product must support both recorded and real-time classroom video using the same
+insufficient evidence. The MVP input is recorded online-class webcam/video-call footage. The future
+product must support both recorded online-class video and real-time connected webcam analysis using the same
 feature extractor and trained model.
 
 Read first:
 1. MVP_Agentic_Development_Plan.md
 2. decision or assumption.md
-3. AI_Project_Statement.pdf or its verified project summary
+3. `AI_Project_Statement.md` and `Rubrics_SoftwareCategory.md`
 4. README.md, task ledger, current git diff, and recent test logs
 
 Non-negotiable rules:
@@ -865,9 +878,9 @@ Primary data strategy:
   auditing the actual file.
 - Filter features to those reproducible by the MediaPipe/OpenCV inference
   pipeline.
-- Use consented local classroom footage for validation, calibration, and final
+- Use consented local online-class footage for validation, calibration, and final
   external testing.
-- Treat Mendeley-to-classroom evaluation as cross-domain evaluation.
+- Treat Mendeley-to-online-class video evaluation as cross-domain evaluation.
 
 Execution loop:
 1. Observe: inspect repository, files, data, current status, and failures.
@@ -901,7 +914,7 @@ When unclear:
   alternatives rejected, and impact.
 
 Completion standard:
-Do not say the MVP is complete unless a real recorded classroom video has been
+Do not say the MVP is complete unless a real recorded online-class video has been
 processed through the saved trained model and the Streamlit application shows
 per-face predictions, Attentive/Inattentive/Uncertain results, aggregate rates,
 coverage, and an exportable result. All relevant tests must pass, and every
@@ -966,6 +979,9 @@ The live mode is complete only when it produces the same output schema and class
 
 ## 18. Final MVP definition of done
 
+The local software MVP is implemented, but the external-data, deployment, and submission gates
+below remain open until evidence is recorded in `TASK_LEDGER.md`.
+
 The MVP is complete only when all of the following are true:
 
 - The project runs in a documented Python environment.
@@ -974,7 +990,7 @@ The MVP is complete only when all of the following are true:
 - The model is trained using real data.
 - The saved model reloads successfully.
 - MediaPipe/OpenCV extracts the same model features from video.
-- A real recorded classroom video is processed successfully.
+- A real recorded online-class video is processed successfully.
 - Per-face predictions are generated anonymously.
 - Predictions are `Attentive`, `Inattentive`, or `Uncertain`.
 - Aggregate attentive rate and coverage are calculated correctly.
@@ -987,8 +1003,9 @@ The MVP is complete only when all of the following are true:
 
 ## 19. References
 
-- User-provided `AI_Project_Statement.pdf`.
-- User-provided `AI_Project_Complete_Development_Plan.md`.
+- Repository course reference: `AI_Project_Statement.md`.
+- Repository course reference: `Rubrics_SoftwareCategory.md`.
+- Repository implementation/status references: `implementation.md` and `TASK_LEDGER.md`.
 - Mendeley Students Attention Detection Dataset: https://data.mendeley.com/datasets/smzggbnkd2/3
 - MediaPipe Face Landmarker: https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker?tab=Python
 - scikit-learn Pipelines: https://scikit-learn.org/stable/modules/compose.html

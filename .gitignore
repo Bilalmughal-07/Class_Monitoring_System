@@ -23,7 +23,7 @@ data/processed/*
 models/*.joblib
 models/*.pkl
 models/*.task
-models/*.task
+models/*.tflite
 reports/metrics/*
 reports/figures/*
 reports/runs/*
@@ -49,3 +49,8 @@ Thumbs.db
 
 # Local render/cache workspace
 tmp/
+
+
+AI_Project_Statement.md
+Rubrics_SoftwareCategory.md
+UI

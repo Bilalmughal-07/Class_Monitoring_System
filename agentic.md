@@ -1,5 +1,9 @@
 # Agentic Implementation Log
 
+> **Historical record:** Entries below document work from November 2026 and are not the current
+> implementation status. Use `TASK_LEDGER.md`, `README.md`, and `docs/limitations.md` for the
+> current 29-feature implementation, latest verification, and remaining acceptance gates.
+
 This document is the execution record for the autonomous implementation of the MVP described in
 `MVP_Agentic_Development_Plan.md`. It records observed state, decisions, commands, evidence,
 failures, fixes, and the next gate. It must remain aligned with the task ledger and decision log.
@@ -230,3 +234,18 @@ trained model and the Streamlit app shows the annotated full-duration video, ove
 time-based charts, per-face anonymous predictions, `Attentive`/`Inattentive`/`Uncertain` results,
 coverage, and downloadable CSV/JSON artifacts. Final MVP acceptance additionally requires labelled
 validation/test evidence; the supplied clip does not provide that evidence.
+
+## Native header logo update — 2026-12-06
+
+- Added the supplied `cm-logo.png` as the native Streamlit header logo.
+- Removed the `CM` text prefix from the centered `Classroom Monitor AI` header label.
+- Positioned the logo inside the existing Streamlit header and set it to approximately 1.3rem,
+  slightly taller than the header text without introducing a second navigation bar.
+- Hid the sidebar copy of the Streamlit logo so branding remains in the requested top header only.
+- Reworked the logo as a header background asset with a tighter logo/title gap and increased it to
+  approximately 1.55rem so it remains visible when the sidebar is expanded.
+- Combined the logo and title into one centered header unit with a controlled 0.65rem gap, matching
+  the visual spacing used between title words.
+- Added vertical padding to the combined header unit so the 1.55rem logo is not clipped by the
+  shorter title line box.
+- Verification: Ruff passed and the full test suite passed with 67 tests.

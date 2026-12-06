@@ -1,6 +1,6 @@
 {
-  "trained_on": "2026-11-13",
-  "training_date": "2026-11-13",
+  "trained_on": "2026-12-06",
+  "training_date": "2026-12-06",
   "source_file": "attention_detection_dataset_v3.csv",
   "source_sha256": "b577cb262d35f8b4b31db3bcb4132e82ed09aca0514f430178f3d3959154e685",
   "source_dataset": "Mendeley Students Attention Detection Dataset V3",
@@ -10,6 +10,20 @@
     "1": "Inattentive"
   },
   "feature_names": [
+    "face_present",
+    "no_of_face",
+    "nose_tip_x_rel",
+    "nose_tip_y_rel",
+    "mouth_x_rel",
+    "mouth_y_rel",
+    "nose_mouth_distance_rel",
+    "pupil_left_x_rel",
+    "pupil_left_y_rel",
+    "pupil_right_x_rel",
+    "pupil_right_y_rel"
+  ],
+  "feature_count": 11,
+  "runtime_feature_names": [
     "face_present",
     "no_of_face",
     "left_eye_x_rel",
@@ -25,9 +39,21 @@
     "face_aspect_ratio",
     "head_pitch",
     "head_yaw",
-    "head_roll"
+    "head_roll",
+    "pupil_left_x_rel",
+    "pupil_left_y_rel",
+    "pupil_right_x_rel",
+    "pupil_right_y_rel",
+    "gaze_on_screen",
+    "hand_count",
+    "left_hand_x",
+    "left_hand_y",
+    "right_hand_x",
+    "right_hand_y",
+    "hand_obj_interaction",
+    "phone_present",
+    "phone_conf"
   ],
-  "feature_count": 16,
   "selected_model": "random_forest",
   "library_versions": {
     "numpy": "2.4.6",
@@ -49,18 +75,34 @@
     "1": 2999
   },
   "split": {
-    "type": "stratified_random_holdout",
-    "test_size": 0.2,
+    "type": "stratified_random_train_validation_test",
+    "train_fraction": 0.7,
+    "validation_fraction": 0.15,
+    "test_fraction": 0.15,
     "random_state": 42,
+    "validation_random_state": 43,
     "group_metadata_available": false,
-    "train_rows": 4994,
-    "test_rows": 1249
+    "train_rows": 4370,
+    "validation_rows": 936,
+    "test_rows": 937
   },
-  "head_pose_extraction_note": "Mendeley head-pose columns are dataset-provided features. Runtime head pose is calculated using the project's OpenCV solvePnP implementation. Degree units and feature ordering are aligned, but exact numerical parity must be validated on local data.",
+  "confidence_calibration": {
+    "confidence_threshold": 0.6,
+    "min_quality_score": 0.0,
+    "macro_f1": 0.8533498695191588,
+    "balanced_accuracy": 0.8521605316555678,
+    "coverage": 0.8194444444444444,
+    "accepted_count": 767,
+    "total_count": 936,
+    "calibrated_on": "validation_split",
+    "quality_threshold_calibrated": false,
+    "minimum_validation_coverage": 0.8
+  },
   "limitations": [
     "The public CSV has no participant/session identifiers, so grouped evaluation is unavailable.",
     "Metrics are internal processed-feature metrics, not classroom-video generalization metrics.",
-    "The feature adapter excludes hand, phone, gaze, pupil, and categorical head-pose modules; only numeric pose angles are included.",
-    "Mendeley head-pose columns are dataset-provided features. Runtime head pose is calculated using the project's OpenCV solvePnP implementation. Degree units and feature ordering are aligned, but exact numerical parity must be validated on local data."
+    "The classifier uses only face presence/count and eye-centered nose, mouth, and iris geometry. Pose, screen-gaze, hand, interaction, phone, and face-box signals are excluded because source/runtime parity is unverified.",
+    "Landmark normalization is shared by the public-data and runtime adapters, but detector-level differences and camera-domain generalization remain unvalidated.",
+    "The runtime face-quality threshold is not calibrated from the processed CSV."
   ]
 }

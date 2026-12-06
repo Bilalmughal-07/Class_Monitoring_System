@@ -14,15 +14,40 @@ except ModuleNotFoundError:
     WebRtcMode = None
     webrtc_streamer = None
 
+from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.live_camera.processor import LiveCameraProcessor, LiveRecordingState, LiveStats
+from src.vision.quality import DEFAULT_MIN_SHARPNESS, SHARPNESS_REFERENCE_SIZE
+from theme import apply_visuvate_theme
+from workspace_navigation import render_workspace_sidebar
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
 LANDMARKER_PATH = ROOT / "models" / "face_landmarker.task"
+HAND_LANDMARKER_PATH = ROOT / "models" / "hand_landmarker.task"
+OBJECT_DETECTOR_PATH = ROOT / "models" / "efficientdet_lite0.tflite"
 settings = load_settings(ROOT / "config" / "settings.yaml")
 
+# Public STUN servers for robust cloud and cross-network WebRTC streaming
+RTC_CONFIGURATION = {
+    "iceServers": [
+        {"urls": ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"]},
+        {"urls": ["stun:stun2.l.google.com:19302", "stun:stun3.l.google.com:19302"]},
+    ]
+}
+
 st.set_page_config(page_title="Live Attentiveness Analyzer", page_icon="🎥", layout="wide")
+apply_visuvate_theme()
+ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
+render_workspace_sidebar(
+    current_page="Live Camera",
+    asset_status={
+        "Classifier model": MODEL_PATH.is_file(),
+        "Face landmarker": LANDMARKER_PATH.is_file(),
+        "Hand landmarker": HAND_LANDMARKER_PATH.is_file(),
+        "Object detector": OBJECT_DETECTOR_PATH.is_file(),
+    },
+)
 st.title("Live Classroom Attentiveness Analyzer")
 st.caption("Anonymous real-time visual-behavior analysis")
 st.warning(
@@ -83,6 +108,18 @@ controls = st.columns(4)
 controls[0].write(f"Confidence threshold: {settings.runtime.confidence_threshold:.2f}")
 controls[1].write(f"Minimum quality: {settings.runtime.min_quality_score:.2f}")
 controls[2].write(f"Recording rate: {settings.live.recording_fps:.1f} FPS")
+min_sharpness = st.slider(
+    "Minimum normalized sharpness",
+    min_value=0.0,
+    max_value=100.0,
+    value=DEFAULT_MIN_SHARPNESS,
+    step=1.0,
+    help=(
+        f"Experimental cutoff after resizing each face crop to a "
+        f"{SHARPNESS_REFERENCE_SIZE}-pixel longest edge. Set to 0 to disable this gate for "
+        "testing."
+    ),
+)
 if controls[3].button("Reset live summary"):
     stats.reset()
     st.rerun()
@@ -96,6 +133,9 @@ def create_processor() -> LiveCameraProcessor:
             settings=settings,
             stats=stats,
             recording=recording,
+            hand_landmarker_path=HAND_LANDMARKER_PATH,
+            object_detector_path=OBJECT_DETECTOR_PATH,
+            min_sharpness=min_sharpness,
         )
     except Exception as exc:
         stats.record_error(f"Processor initialization failed: {type(exc).__name__}: {exc}")
@@ -107,6 +147,7 @@ def create_processor() -> LiveCameraProcessor:
 webrtc_streamer(
     key="live-attentiveness-camera",
     mode=WebRtcMode.SENDRECV,
+    rtc_configuration=RTC_CONFIGURATION,
     media_stream_constraints={"video": True, "audio": False},
     video_processor_factory=create_processor,
     async_processing=False,
@@ -168,6 +209,27 @@ def render_live_summary() -> None:
     columns[4].metric("Uncertain", uncertain)
     coverage = f"{snapshot.coverage:.1f}%" if snapshot.coverage is not None else "N/A"
     st.metric("Prediction coverage", coverage)
+    diagnostic_columns = st.columns(2)
+    mean_sharpness = (
+        f"{snapshot.mean_face_sharpness:.1f}"
+        if snapshot.mean_face_sharpness is not None
+        else "N/A"
+    )
+    low_sharpness = (
+        f"{snapshot.low_sharpness_percentage:.1f}%"
+        if snapshot.low_sharpness_percentage is not None
+        else "N/A"
+    )
+    diagnostic_columns[0].metric(
+        "Mean face sharpness (raw)",
+        mean_sharpness,
+        help=f"{snapshot.sharpness_samples} samples",
+    )
+    diagnostic_columns[1].metric("Low-sharpness rejections", low_sharpness)
+    st.caption(
+        "Raw sharpness depends on face crop scale and video encoding; compare results at similar "
+        "face sizes and resolutions."
+    )
 
     if recording.error:
         st.error(recording.error)
