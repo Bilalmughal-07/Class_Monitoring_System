@@ -1,6 +1,6 @@
 {
-  "trained_on": "2026-12-04",
-  "training_date": "2026-12-04",
+  "trained_on": "2026-12-06",
+  "training_date": "2026-12-06",
   "source_file": "attention_detection_dataset_v3.csv",
   "source_sha256": "b577cb262d35f8b4b31db3bcb4132e82ed09aca0514f430178f3d3959154e685",
   "source_dataset": "Mendeley Students Attention Detection Dataset V3",

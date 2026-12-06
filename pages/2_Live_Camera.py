@@ -18,6 +18,8 @@ from src.bootstrap import ensure_system_assets
 from src.config import load_settings
 from src.live_camera.processor import LiveCameraProcessor, LiveRecordingState, LiveStats
 from src.vision.quality import DEFAULT_MIN_SHARPNESS, SHARPNESS_REFERENCE_SIZE
+from theme import apply_visuvate_theme
+from workspace_navigation import render_workspace_sidebar
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
@@ -35,7 +37,17 @@ RTC_CONFIGURATION = {
 }
 
 st.set_page_config(page_title="Live Attentiveness Analyzer", page_icon="🎥", layout="wide")
+apply_visuvate_theme()
 ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
+render_workspace_sidebar(
+    current_page="Live Camera",
+    asset_status={
+        "Classifier model": MODEL_PATH.is_file(),
+        "Face landmarker": LANDMARKER_PATH.is_file(),
+        "Hand landmarker": HAND_LANDMARKER_PATH.is_file(),
+        "Object detector": OBJECT_DETECTOR_PATH.is_file(),
+    },
+)
 st.title("Live Classroom Attentiveness Analyzer")
 st.caption("Anonymous real-time visual-behavior analysis")
 st.warning(

@@ -28,6 +28,8 @@ from src.pipeline.video_groups import (
 )
 from src.pipeline.video_processor import process_video, read_video_metadata
 from src.vision.quality import DEFAULT_MIN_SHARPNESS, SHARPNESS_REFERENCE_SIZE
+from theme import apply_visuvate_theme
+from workspace_navigation import WORKFLOWS, render_workspace_sidebar
 
 ROOT = Path(__file__).resolve().parent
 MODEL_PATH = ROOT / "models" / "attentiveness_pipeline.joblib"
@@ -36,9 +38,19 @@ HAND_LANDMARKER_PATH = ROOT / "models" / "hand_landmarker.task"
 OBJECT_DETECTOR_PATH = ROOT / "models" / "efficientdet_lite0.tflite"
 METRICS_PATH = ROOT / "reports" / "metrics" / "internal_metrics.json"
 
-st.set_page_config(page_title="Classroom Attentiveness MVP", page_icon="🎓", layout="wide")
-ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
+st.set_page_config(page_title="Classroom Attentiveness | Workspace", page_icon="🎓", layout="wide")
+apply_visuvate_theme()
+assets_ready = ensure_system_assets(ROOT, status_callback=lambda msg: st.info(msg))
 settings = load_settings(ROOT / "config" / "settings.yaml")
+selected_workflow = render_workspace_sidebar(
+    current_page="Home",
+    asset_status={
+        "Classifier model": MODEL_PATH.is_file(),
+        "Face landmarker": LANDMARKER_PATH.is_file(),
+        "Hand landmarker": HAND_LANDMARKER_PATH.is_file(),
+        "Object detector": OBJECT_DETECTOR_PATH.is_file(),
+    },
+)
 if "comparison_reports" not in st.session_state:
     st.session_state["comparison_reports"] = []
 if "comparison_upload_epoch" not in st.session_state:
@@ -427,74 +439,347 @@ def _render_event_editor(
         st.dataframe(pd.DataFrame(visible_events), width="stretch", hide_index=True)
 
 
-st.title("AI-Based Student Attentiveness Detection")
-st.caption("Anonymous visual-behavior proxy analysis for online-class webcam/video-call footage")
-with st.sidebar:
-    st.header("MVP status")
-    st.write(f"Sampling target: {settings.runtime.frame_sampling_fps:g} FPS")
-    st.write(f"Window: {settings.runtime.window_seconds:g} seconds")
-    st.write(f"Confidence gate: {settings.runtime.confidence_threshold:.2f}")
+def _studio_kpis(batch: dict | None) -> tuple[str, str, str]:
+    if not batch:
+        return "—", "—", "—"
 
+    observations = 0
+    reliable_predictions = 0
+    attentive_predictions = 0
+    for video in batch.get("videos", []):
+        manifest = video["result"]["manifest"]
+        aggregate = manifest["aggregate"]
+        observations += int(manifest.get("detected_faces", 0))
+        reliable_predictions += int(aggregate.get("valid_predictions", 0))
+        attentive_predictions += int(aggregate.get("attentive", 0))
+
+    attentive_rate = (
+        f"{100 * attentive_predictions / reliable_predictions:.1f}%"
+        if reliable_predictions
+        else "—"
+    )
+    coverage = (
+        f"{100 * reliable_predictions / observations:.1f}%"
+        if observations
+        else "—"
+    )
+    return attentive_rate, f"{observations:,}", coverage
+
+
+def _render_studio_timeline(timeline: pd.DataFrame, title: str) -> None:
+    if timeline.empty:
+        st.info("No timeline windows are available for this group.")
+        return
+
+    figure = go.Figure()
+    for column, label, color in (
+        ("attentive_rate_reliable_only", "Attentive-looking / reliable", "#0099FF"),
+        ("prediction_coverage", "Prediction coverage", "#9A9A9A"),
+    ):
+        if column in timeline:
+            figure.add_trace(
+                go.Scatter(
+                    x=timeline["start_time_seconds"],
+                    y=timeline[column],
+                    mode="lines+markers",
+                    name=label,
+                    line={"color": color},
+                    connectgaps=False,
+                )
+            )
+    figure.update_layout(
+        title=title,
+        paper_bgcolor="#000000",
+        plot_bgcolor="#0A0A0A",
+        font={"color": "#9A9A9A", "family": "Geist"},
+        margin={"l": 16, "r": 16, "t": 48, "b": 16},
+        xaxis={
+            "title": "Elapsed time (seconds)",
+            "gridcolor": "#292929",
+            "zerolinecolor": "#292929",
+        },
+        yaxis={
+            "title": "Percentage",
+            "range": [0, 100],
+            "gridcolor": "#292929",
+            "zerolinecolor": "#292929",
+        },
+        legend={"orientation": "h", "y": -0.25},
+    )
+    st.plotly_chart(figure, width="stretch", config={"displayModeBar": False})
+
+
+def _render_studio_workspace(
+    batch: dict | None,
+    *,
+    assets_ready: bool,
+    settings,
+) -> tuple[float, float, float, float]:
+    header_column, action_column = st.columns([5, 1], vertical_alignment="center")
+    with header_column:
+        status_text = "ASSETS READY" if assets_ready else "SETUP REQUIRED"
+        st.html(
+            f"""
+            <header class="studio-header">
+                <div>
+                    <div class="studio-eyebrow">01 / WORKSPACE</div>
+                    <h1 class="studio-title">Classroom Attentiveness</h1>
+                    <p class="studio-description">
+                        A measured view of visible classroom behaviors, not a measure of internal
+                        attention.
+                    </p>
+                </div>
+                <div class="studio-status">
+                    <span class="studio-status-dot"></span>
+                    <span>{status_text}</span>
+                </div>
+            </header>
+            """
+        )
+    with action_column:
+        with st.container(
+            horizontal=True,
+            horizontal_alignment="right",
+            key="pill_cta",
+        ):
+            if st.button("Open live camera", type="primary", key="studio_live_camera"):
+                st.switch_page("pages/2_Live_Camera.py")
+
+    kpi_values = _studio_kpis(batch)
+    with st.container(key="kpi_card"):
+        kpi_columns = st.columns(3, gap="medium")
+        for column, label, value, help_text in zip(
+            kpi_columns,
+            (
+                "Attentive-looking / reliable",
+                "Face observations",
+                "Prediction coverage",
+            ),
+            kpi_values,
+            (
+                "Share of reliable predictions labeled attentive-looking; not a student-level "
+                "measure.",
+                "Total face observations in the active analysis batch; not unique people.",
+                "Share of detected face observations with a reliable prediction.",
+            ),
+            strict=True,
+        ):
+            with column:
+                with st.container(border=True):
+                    st.metric(label, value, help=help_text)
+
+    canvas_column, inspector_column = st.columns(
+        [3, 1],
+        gap="large",
+        vertical_alignment="top",
+    )
+    with inspector_column:
+        with st.container(border=True, key="inspector_panel"):
+            st.html('<div class="studio-inspector-heading">PARAMETERS</div>')
+            sampling_fps = st.slider(
+                "Frame sampling rate (FPS)",
+                min_value=0.5,
+                max_value=10.0,
+                value=float(settings.runtime.frame_sampling_fps),
+                step=0.5,
+                key="studio_sampling_fps",
+            )
+            confidence_threshold = st.slider(
+                "Next-run confidence threshold",
+                min_value=0.50,
+                max_value=0.95,
+                value=float(settings.runtime.confidence_threshold),
+                step=0.05,
+                key="studio_confidence_threshold",
+            )
+            min_quality_score = st.slider(
+                "Minimum face-quality score",
+                min_value=0.0,
+                max_value=1.0,
+                value=float(settings.runtime.min_quality_score),
+                step=0.05,
+                key="studio_min_quality_score",
+            )
+            min_sharpness = st.slider(
+                "Minimum normalized sharpness",
+                min_value=0.0,
+                max_value=100.0,
+                value=DEFAULT_MIN_SHARPNESS,
+                step=1.0,
+                help=(
+                    "Experimental cutoff for Laplacian sharpness after resizing each face crop "
+                    f"to a {SHARPNESS_REFERENCE_SIZE}-pixel longest edge. A value of 0 disables "
+                    "this rejection gate."
+                ),
+                key="studio_min_sharpness",
+            )
+
+            st.html('<div class="studio-inspector-heading">FILTERS</div>')
+            prediction_filter = st.pills(
+                "Prediction state",
+                ["All", "Attentive", "Inattentive", "Uncertain"],
+                default="All",
+                key="studio_prediction_filter",
+                width="stretch",
+            )
+            include_uncertain = st.toggle(
+                "Include uncertain observations",
+                value=True,
+                key="studio_include_uncertain",
+            )
+            confidence_floor = st.slider(
+                "Observation confidence floor",
+                min_value=0.0,
+                max_value=1.0,
+                value=0.0,
+                step=0.05,
+                key="studio_observation_confidence_floor",
+            )
+
+            st.html('<div class="studio-inspector-heading">EXPORT</div>')
+            selected_video = None
+            if batch and batch.get("videos"):
+                videos = batch["videos"]
+                selected_video_index = st.selectbox(
+                    "Source footage",
+                    range(len(videos)),
+                    format_func=lambda index: videos[index]["name"],
+                    key=f"studio_source_{batch['report_id']}",
+                )
+                selected_video = videos[selected_video_index]
+                export_kind = st.selectbox(
+                    "Artifact",
+                    ["Prediction records (CSV)", "Summary (JSON)"],
+                    key=f"studio_export_kind_{batch['report_id']}",
+                )
+                result = selected_video["result"]
+                export_path = Path(
+                    result["csv_path"]
+                    if export_kind == "Prediction records (CSV)"
+                    else result["summary_json"]
+                )
+                if export_path.is_file():
+                    st.download_button(
+                        "Download artifact",
+                        data=export_path.read_bytes(),
+                        file_name=export_path.name,
+                        mime="text/csv" if export_path.suffix == ".csv" else "application/json",
+                        key=f"studio_download_{batch['report_id']}",
+                    )
+                else:
+                    st.warning("The selected export file is no longer available.")
+            else:
+                st.caption("Run an analysis to enable downloads.")
+
+    with canvas_column:
+        st.html('<div class="studio-canvas-kicker">DATA CANVAS</div>')
+        workspace_view = st.segmented_control(
+            "Workspace view",
+            ["Overview", "Observations", "Timeline"],
+            default="Overview",
+            key="studio_workspace_view",
+            label_visibility="collapsed",
+            width="stretch",
+        )
+        if not batch or not batch.get("videos"):
+            st.info("No active analysis. Use Analyze Video below to upload consented footage.")
+        elif workspace_view == "Observations" and selected_video is not None:
+            predictions = pd.read_csv(selected_video["result"]["csv_path"])
+            filtered_predictions = predictions
+            if prediction_filter and prediction_filter != "All" and "prediction" in predictions:
+                filtered_predictions = filtered_predictions[
+                    filtered_predictions["prediction"].str.casefold()
+                    == prediction_filter.casefold()
+                ]
+            if not include_uncertain and "prediction" in filtered_predictions:
+                filtered_predictions = filtered_predictions[
+                    filtered_predictions["prediction"].str.casefold() != "uncertain"
+                ]
+            if "confidence" in filtered_predictions:
+                confidence_values = pd.to_numeric(
+                    filtered_predictions["confidence"],
+                    errors="coerce",
+                ).fillna(0)
+                filtered_predictions = filtered_predictions[
+                    confidence_values >= confidence_floor
+                ]
+            st.caption(
+                f"{len(filtered_predictions):,} of {len(predictions):,} face observations"
+            )
+            st.dataframe(filtered_predictions, width="stretch", hide_index=True)
+        else:
+            group_summaries = batch["group_summaries"]
+            if workspace_view == "Timeline":
+                group_position = st.selectbox(
+                    "Time group",
+                    range(len(group_summaries)),
+                    format_func=lambda position: (
+                        f"Group {group_summaries[position]['group_number']} · "
+                        f"{group_summaries[position]['source_count']} source(s)"
+                    ),
+                    key=f"studio_timeline_group_{batch['report_id']}",
+                )
+            else:
+                group_position = 0
+            group_summary = group_summaries[group_position]
+            timeline = pd.DataFrame(group_summary["timeline"])
+            _render_studio_timeline(
+                timeline,
+                f"Group {group_summary['group_number']} · visible-behavior estimates",
+            )
+            if workspace_view == "Overview":
+                st.caption(
+                    "Overview shows the first time group. Select Timeline for another group "
+                    "or Observations to inspect filtered face-level records."
+                )
+
+    return sampling_fps, confidence_threshold, min_quality_score, min_sharpness
+
+
+batch_result = st.session_state.get("analysis_batch_result")
+sampling_fps, confidence_threshold, min_quality_score, min_sharpness = (
+    _render_studio_workspace(
+        batch_result,
+        assets_ready=assets_ready,
+        settings=settings,
+    )
+)
 st.warning(
     "This system estimates observable visual cues; it does not prove internal attention. "
     "It does not perform face recognition, student naming, or persistent identity tracking."
 )
 
-(
-    analyze_tab,
-    results_tab,
-    timeline_tab,
-    report_tab,
-    compare_tab,
-    evaluation_tab,
-    limitations_tab,
-) = st.tabs(
-    [
-        "Analyze Video",
-        "Results",
-        "Timeline",
-        "Teacher Report",
-        "Compare Lessons",
-        "Model Evaluation",
-        "Limitations",
-    ]
+workflow_labels = {
+    "Analyze Video": "Analyze",
+    "Results": "Results",
+    "Timeline": "Timeline",
+    "Teacher Report": "Report",
+    "Compare Lessons": "Compare",
+    "Model Evaluation": "Evaluation",
+    "Limitations": "Limits",
+}
+workflow_options = [workflow_labels[workflow] for workflow in WORKFLOWS]
+selected_workflow_label = workflow_labels[selected_workflow]
+workflow_label = st.segmented_control(
+    "Workflow",
+    workflow_options,
+    default=selected_workflow_label,
+    key="workflow_switcher_v2",
+    label_visibility="collapsed",
+    width="stretch",
+    wrap=True,
 )
+if workflow_label is None:
+    workflow_label = selected_workflow_label
+workflow_view = next(
+    workflow
+    for workflow in WORKFLOWS
+    if workflow_labels[workflow] == workflow_label
+)
+st.session_state["selected_workflow"] = workflow_view
+st.html(f'<div class="studio-inspector-heading">WORKFLOW / {workflow_view.upper()}</div>')
 
-with analyze_tab:
-    st.subheader("Processing settings")
-    sampling_fps = st.slider(
-        "Frame sampling rate (FPS)",
-        min_value=0.5,
-        max_value=10.0,
-        value=float(settings.runtime.frame_sampling_fps),
-        step=0.5,
-    )
-    confidence_threshold = st.slider(
-        "Confidence threshold",
-        min_value=0.50,
-        max_value=0.95,
-        value=float(settings.runtime.confidence_threshold),
-        step=0.05,
-    )
-    min_quality_score = st.slider(
-        "Minimum face-quality score",
-        min_value=0.0,
-        max_value=1.0,
-        value=float(settings.runtime.min_quality_score),
-        step=0.05,
-    )
-    min_sharpness = st.slider(
-        "Minimum normalized sharpness",
-        min_value=0.0,
-        max_value=100.0,
-        value=DEFAULT_MIN_SHARPNESS,
-        step=1.0,
-        help=(
-            "Experimental cutoff for Laplacian sharpness after resizing each face crop to a "
-            f"{SHARPNESS_REFERENCE_SIZE}-pixel longest edge. Compare sharpness and raw_sharpness "
-            "in predictions.csv. A value of 0 disables this rejection gate for experimentation."
-        ),
-    )
+if workflow_view == "Analyze Video":
     run_settings = replace(
         settings,
         runtime=replace(
@@ -798,7 +1083,7 @@ with analyze_tab:
                     st.error(f"Could not remove failed run's temporary files: {cleanup_error}")
                 st.error(f"Video batch analysis failed: {exc}")
 
-with results_tab:
+elif workflow_view == "Results":
     batch_result = st.session_state.get("analysis_batch_result")
     if batch_result:
         if st.button("Clear analysis and remove temporary files", key="clear_analysis"):
@@ -823,7 +1108,7 @@ with results_tab:
     else:
         st.info("Upload and analyze footage from the Analyze Video tab first.")
 
-with timeline_tab:
+elif workflow_view == "Timeline":
     batch_result = st.session_state.get("analysis_batch_result")
     if batch_result:
         video_results = batch_result["videos"]
@@ -901,7 +1186,7 @@ with timeline_tab:
     else:
         st.info("Upload and analyze footage from the Analyze Video tab first.")
 
-with report_tab:
+elif workflow_view == "Teacher Report":
     batch_result = st.session_state.get("analysis_batch_result")
     if batch_result:
         title_key = f"lesson_title_{batch_result['report_id']}"
@@ -934,7 +1219,7 @@ with report_tab:
     else:
         st.info("Analyze lesson footage before creating a teacher report.")
 
-with compare_tab:
+elif workflow_view == "Compare Lessons":
     st.subheader("Compare aggregate lesson reports")
     batch_result = st.session_state.get("analysis_batch_result")
     comparison_reports = st.session_state["comparison_reports"]
@@ -1092,7 +1377,7 @@ with compare_tab:
                 key="download_comparison_html",
             )
 
-with evaluation_tab:
+elif workflow_view == "Model Evaluation":
     if METRICS_PATH.exists():
         metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
         st.write(f"Selected model: `{metrics['selected_model']}`")
@@ -1140,7 +1425,7 @@ with evaluation_tab:
     else:
         st.info("No saved evaluation metrics are available yet.")
 
-with limitations_tab:
+elif workflow_view == "Limitations":
     st.markdown(
         """
         - The output is a proxy for observable behavior, not a measurement of internal mental state.
@@ -1152,4 +1437,25 @@ with limitations_tab:
           is unavailable.
         - No names, face templates, recognition, or persistent cross-frame identities are stored.
         """
+    )
+
+st.html('<div class="studio-inspector-heading">REFERENCE / DOCUMENTATION</div>')
+with st.expander("How to interpret the estimates"):
+    st.write(
+        "Attentive-looking and inattentive-looking labels are predictions from visible cues, "
+        "not measures of a learner's internal state. Uncertain observations are excluded from "
+        "reliable-prediction percentages, and counts describe face observations rather than "
+        "unique students."
+    )
+with st.expander("Model validation and scope"):
+    st.write(
+        "The model was trained and evaluated with processed feature data. Row-wise test metrics "
+        "do not establish generalization to unseen participants, webcam conditions, or classroom "
+        "video. Review the Model Evaluation and Limitations workflows before interpreting results."
+    )
+with st.expander("Privacy and handling"):
+    st.write(
+        "Use footage only with appropriate consent. The app does not identify or name students "
+        "or persist cross-frame identities. Analysis artifacts are temporary for the current "
+        "session; use the Results workflow to remove the active run when finished."
     )
