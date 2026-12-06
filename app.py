@@ -515,35 +515,25 @@ def _render_studio_workspace(
     assets_ready: bool,
     settings,
 ) -> tuple[float, float, float, float]:
-    header_column, action_column = st.columns([5, 1], vertical_alignment="center")
-    with header_column:
-        status_text = "ASSETS READY" if assets_ready else "SETUP REQUIRED"
-        st.html(
-            f"""
-            <header class="studio-header">
-                <div>
-                    <div class="studio-eyebrow">01 / WORKSPACE</div>
-                    <h1 class="studio-title">Classroom Attentiveness</h1>
-                    <p class="studio-description">
-                        A measured view of visible classroom behaviors, not a measure of internal
-                        attention.
-                    </p>
-                </div>
-                <div class="studio-status">
-                    <span class="studio-status-dot"></span>
-                    <span>{status_text}</span>
-                </div>
-            </header>
-            """
-        )
-    with action_column:
-        with st.container(
-            horizontal=True,
-            horizontal_alignment="right",
-            key="pill_cta",
-        ):
-            if st.button("Open live camera", type="primary", key="studio_live_camera"):
-                st.switch_page("pages/2_Live_Camera.py")
+    status_text = "ASSETS READY" if assets_ready else "SETUP REQUIRED"
+    st.html(
+        f"""
+        <header class="studio-header">
+            <div>
+                <div class="studio-eyebrow">01 / WORKSPACE</div>
+                <h1 class="studio-title">Classroom Attentiveness</h1>
+                <p class="studio-description">
+                    A measured view of visible classroom behaviors, not a measure of internal
+                    attention.
+                </p>
+            </div>
+            <div class="studio-status">
+                <span class="studio-status-dot"></span>
+                <span>{status_text}</span>
+            </div>
+        </header>
+        """
+    )
 
     kpi_values = _studio_kpis(batch)
     with st.container(key="kpi_card"):
